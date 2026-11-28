@@ -1817,8 +1817,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 162
-                    && "3.4.20".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 163
+                    && "3.4.21".equals(nm.group(1));
             check(ok, "T-42b 版本锚点恰为 99 / 3.2（非区间，锁死发布锚点）", "");
         }
         check(hook297raw.contains("SAFE_RESTORE") && hook297raw.contains("DRAMA_PAYWALL_HIDE"),
@@ -1893,8 +1893,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 162
-                    && "3.4.20".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 163
+                    && "3.4.21".equals(nm.group(1));
             // 与 T-42b 断言同源，是发布前的双重防回退锁，不冒充新增不变量（评审建议改标签）。
             check(ok, "T-43c P3 版本锚点与 T-42b 双重锁定（99/3.2）（发布前防回退，非新增不变量）", "");
         }
@@ -1932,8 +1932,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 162
-                    && "3.4.20".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 163
+                    && "3.4.21".equals(nm.group(1));
             check(ok, "T-44c 版本号恰为 99 / 3.2（发布锚点）", "");
         }
 
@@ -1975,8 +1975,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 162
-                    && "3.4.20".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 163
+                    && "3.4.21".equals(nm.group(1));
             check(ok, "T-45c 版本号恰为 99 / 3.2（发布锚点）", "");
         }
 
@@ -2052,8 +2052,8 @@ public class FeatureAuditTest {
             // ⑤ 版本锚点 + 辅助方法只读性
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
-            boolean ver = cm.find() && nm.find() && Integer.parseInt(cm.group(1)) == 162
-                    && "3.4.20".equals(nm.group(1));
+            boolean ver = cm.find() && nm.find() && Integer.parseInt(cm.group(1)) == 163
+                    && "3.4.21".equals(nm.group(1));
             String helper = stripComments(slice(dy304raw, "private static boolean hasChildByClass(View v, String target)",
                     "private static int scoreRight(ViewGroup g)"));
             boolean readonly = helper.contains("MAX_DEPTH") && helper.contains("catch (Throwable")
@@ -2097,8 +2097,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 162
-                    && "3.4.20".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 163
+                    && "3.4.21".equals(nm.group(1));
             check(ok, "T-47c 版本号恰为 99 / 3.2（v3.0.13 发布锚点）", "");
         }
 
@@ -2365,7 +2365,7 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ver = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 162 && "3.4.20".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 163 && "3.4.21".equals(nm.group(1));
             check(ver, "T-48-VER 版本锚点 99/3.2（T-42b~T-47c 六处已同步）", "");
         }
 
@@ -3544,8 +3544,8 @@ public class FeatureAuditTest {
             java.util.regex.Matcher nm313 = java.util.regex.Pattern
                     .compile("versionName\\s+\"([^\"]+)\"").matcher(gradle313);
             boolean ver313 = cm313.find() && nm313.find()
-                    && Integer.parseInt(cm313.group(1)) == 162
-                    && "3.4.20".equals(nm313.group(1));
+                    && Integer.parseInt(cm313.group(1)) == 163
+                    && "3.4.21".equals(nm313.group(1));
             check(ver313, "T-55-A5 版本锚点 99 / 3.2", "");
 
             // A6 · 变异实证：把 INFO 类目改坏，A1 守卫必须失效（证明断言非空转）
@@ -5312,6 +5312,28 @@ public class FeatureAuditTest {
                     "T-108-B4 关于页手动检查走 force=true（无视节流）", "");
             check(act2.contains("ListRow(\"检查更新\""),
                     "T-108-B5 关于页有手动检查更新入口", "");
+        }
+
+        // ---------- T-109 v3.4.21 自换代码失败退避 + staged.apk 只读 ----------
+        System.out.println("== T-109 自换代码失败治理 ==");
+        {
+            String sr2 = read(dir.resolve("SelfReload.java"));
+            check(sr2.contains("out.setWritable(false, false)") && sr2.contains("out.setReadable(true, true)"),
+                    "T-109-A1 staged.apk 写完转只读（Android 14+ 拒绝可写 dex）", "");
+            check(sr2.contains("if (out.exists())") && sr2.contains("out.setWritable(true, true)"),
+                    "T-109-A2 覆盖前先恢复可写并删除旧副本（避免 EACCES 与半截包）", "");
+            check(sr2.contains("MAX_FAILS = 6") && sr2.contains("MAX_BACKOFF_MS = 15L * 60_000L"),
+                    "T-109-A3 失败退避封顶 15 分钟、连续 6 次放弃", "");
+            check(sr2.contains("nextTryAt = now + backoffMs(failStreak)"),
+                    "T-109-A4 失败后按退避窗口推迟，不再每 20 秒撞一次", "");
+            check(sr2.contains("abandonedApkTime = apkTime") && sr2.contains("if (abandonedApkTime > 0L && apkTime == abandonedApkTime)"),
+                    "T-109-A5 放弃后同一 lastUpdateTime 不再重试，等下次装包", "");
+            check(sr2.contains("if (failStreak >= MAX_FAILS)") && sr2.contains("else if (failStreak == 1)")
+                            && sr2.contains("XposedInit.diag(msg)"),
+                    "T-109-A6 只强记首败与放弃，中间重试降级普通行（不刷屏）", "");
+            check(sr2.contains("SELFLOAD stage-null bundle") && sr2.contains("SELFLOAD stage-null fd")
+                            && sr2.contains("SELFLOAD stage-fail "),
+                    "T-109-A7 出示 stage 三种失败原因，别再只剩一句 CNFE", "");
         }
 
         System.out.println();

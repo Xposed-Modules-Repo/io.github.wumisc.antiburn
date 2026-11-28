@@ -34,12 +34,25 @@ final class SelfReload {
     private static final String MODULE_PKG = "io.github.wumisc.antiburn";
     private static final String ENTRY = "io.github.wumisc.antiburn.SelfEntry";
     private static final long CHECK_MS = 20_000L;
+    /**
+     * v3.4.21：失败退避。原先固定 20 秒重试，一旦设备上载不动新代码（Android 14+ 拒绝可写 dex、
+     * 或 provider 拷 APK 失败）就会每 20 秒写一行，把云端 12 万字符预算全刷成同一句，
+     * 真正有用的诊断行全被挤掉。改成 20s → 40s → 80s … 封顶 15 分钟，连续 6 次放弃到下一次装包。
+     */
+    private static final int MAX_FAILS = 6;
+    private static final long MAX_BACKOFF_MS = 15L * 60_000L;
 
     private static volatile XposedModule module;
     private static volatile long genApkTime = 0L;
     private static volatile String genApkPath = "";
     private static volatile long lastCheckAt = 0L;
     private static volatile boolean busy = false;
+    /** 连续失败次数；成功后清零。 */
+    private static volatile int failStreak = 0;
+    /** 下一次允许尝试的时刻（elapsedRealtime）；0 = 随时可试。 */
+    private static volatile long nextTryAt = 0L;
+    /** 已放弃的 APK 版本（lastUpdateTime）；同一版本不再重试。 */
+    private static volatile long abandonedApkTime = 0L;
 
     /**
      * 纯判定：要不要自己换代码。抽成静态纯函数是为了能在 JVM 沙盒里钉住所有分支，
@@ -147,6 +160,10 @@ final class SelfReload {
         if (busy || module == null) {
             return;
         }
+        // v3.4.21：退避窗口内直接跳过，不重复读包信息、不重复写失败行
+        if (now < nextTryAt) {
+            return;
+        }
         Context ctx = AppContextHolder.currentApplication();
         if (ctx == null) {
             return;
@@ -162,6 +179,9 @@ final class SelfReload {
         }
         long apkTime = pi.lastUpdateTime;
         String apk = pi.applicationInfo.sourceDir;
+        if (abandonedApkTime > 0L && apkTime == abandonedApkTime) {
+            return; // 这一版已判定装不上，等下一次装包（lastUpdateTime 变化）再试
+        }
         long frameReload = 0L;
         long[] gens = genTimes(ctx);
         if (gens != null) {
@@ -179,12 +199,41 @@ final class SelfReload {
         busy = true;
         try {
             reload(ctx, apk, apkTime);
+            failStreak = 0;
+            nextTryAt = 0L;
+            abandonedApkTime = 0L;
         } catch (Throwable t) {
-            XposedInit.diagForce("SELFLOAD fail " + t.getClass().getSimpleName()
-                    + (t.getMessage() == null ? "" : " " + t.getMessage()));
+            failStreak++;
+            nextTryAt = now + backoffMs(failStreak);
+            // 只把第一次失败与放弃那次强制记进公开日志；中间的重试降为普通行，
+            // 避免一条刷屏把 12 万字符的诊断预算吃光。
+            String msg = "SELFLOAD fail " + t.getClass().getSimpleName()
+                    + (t.getMessage() == null ? "" : " " + t.getMessage())
+                    + " streak=" + failStreak;
+            if (failStreak >= MAX_FAILS) {
+                abandonedApkTime = apkTime;
+                XposedInit.diagForce(msg + " give-up apk_t=" + apkTime
+                        + "（这一版不再自换代码，等下次装包）");
+            } else if (failStreak == 1) {
+                XposedInit.diagForce(msg + " retry=" + (backoffMs(failStreak) / 1000) + "s");
+            } else {
+                XposedInit.diag(msg);
+            }
         } finally {
             busy = false;
         }
+    }
+
+    /** 指数退避：20s → 40s → 80s → … 封顶 15 分钟。 */
+    private static long backoffMs(int streak) {
+        if (streak <= 1) {
+            return CHECK_MS;
+        }
+        long ms = CHECK_MS;
+        for (int i = 1; i < streak && ms < MAX_BACKOFF_MS; i++) {
+            ms *= 2;
+        }
+        return Math.min(ms, MAX_BACKOFF_MS);
     }
 
     /**
@@ -287,13 +336,22 @@ final class SelfReload {
                     android.net.Uri.parse("content://" + ConfigProvider.AUTHORITY),
                     ConfigProvider.METHOD_GET_APK, null, req);
             if (b == null) {
+                XposedInit.diagForce("SELFLOAD stage-null bundle（provider 没返回，模块进程可能没起来）");
                 return null;
             }
             fd = b.getParcelable(ConfigProvider.KEY_APK_FD);
             if (fd == null) {
+                XposedInit.diagForce("SELFLOAD stage-null fd（provider 没给 APK 句柄）");
                 return null;
             }
             File out = new File(dexDir(ctx), "staged.apk");
+            // 上一轮留下的只读文件要先恢复可写，否则 FileOutputStream 直接 EACCES。
+            if (out.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                out.setWritable(true, true);
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
+            }
             try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(fd);
                  FileOutputStream os = new FileOutputStream(out)) {
                 fd = null; // 交给 AutoCloseInputStream 关闭
@@ -303,9 +361,19 @@ final class SelfReload {
                     os.write(buf, 0, n);
                 }
             }
+            // v3.4.21：Android 14+ 拒绝加载「可写」dex —— 真机日志里就是
+            // SecurityException Writable dex file '…/selfreload/staged.apk' is not allowed，
+            // 之前每 20 秒失败一次。写完立刻转只读，才过得了这一关。
+            //noinspection ResultOfMethodCallIgnored
+            out.setReadable(true, true);
+            //noinspection ResultOfMethodCallIgnored
+            out.setWritable(false, false);
+            //noinspection ResultOfMethodCallIgnored
+            out.setExecutable(false, false);
             return out.getAbsolutePath();
         } catch (Throwable t) {
-            XposedInit.diag("SELFLOAD stage-fail " + t.getClass().getSimpleName());
+            XposedInit.diagForce("SELFLOAD stage-fail " + t.getClass().getSimpleName()
+                    + (t.getMessage() == null ? "" : " " + t.getMessage()));
             return null;
         } finally {
             if (fd != null) {
