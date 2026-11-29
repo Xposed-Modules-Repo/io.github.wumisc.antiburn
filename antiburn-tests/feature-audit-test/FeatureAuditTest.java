@@ -1817,8 +1817,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 164
-                    && "3.4.22".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 165
+                    && "3.4.23".equals(nm.group(1));
             check(ok, "T-42b 版本锚点恰为 99 / 3.2（非区间，锁死发布锚点）", "");
         }
         check(hook297raw.contains("SAFE_RESTORE") && hook297raw.contains("DRAMA_PAYWALL_HIDE"),
@@ -1893,8 +1893,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 164
-                    && "3.4.22".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 165
+                    && "3.4.23".equals(nm.group(1));
             // 与 T-42b 断言同源，是发布前的双重防回退锁，不冒充新增不变量（评审建议改标签）。
             check(ok, "T-43c P3 版本锚点与 T-42b 双重锁定（99/3.2）（发布前防回退，非新增不变量）", "");
         }
@@ -1932,8 +1932,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 164
-                    && "3.4.22".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 165
+                    && "3.4.23".equals(nm.group(1));
             check(ok, "T-44c 版本号恰为 99 / 3.2（发布锚点）", "");
         }
 
@@ -1975,8 +1975,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 164
-                    && "3.4.22".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 165
+                    && "3.4.23".equals(nm.group(1));
             check(ok, "T-45c 版本号恰为 99 / 3.2（发布锚点）", "");
         }
 
@@ -2052,8 +2052,8 @@ public class FeatureAuditTest {
             // ⑤ 版本锚点 + 辅助方法只读性
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
-            boolean ver = cm.find() && nm.find() && Integer.parseInt(cm.group(1)) == 164
-                    && "3.4.22".equals(nm.group(1));
+            boolean ver = cm.find() && nm.find() && Integer.parseInt(cm.group(1)) == 165
+                    && "3.4.23".equals(nm.group(1));
             String helper = stripComments(slice(dy304raw, "private static boolean hasChildByClass(View v, String target)",
                     "private static int scoreRight(ViewGroup g)"));
             boolean readonly = helper.contains("MAX_DEPTH") && helper.contains("catch (Throwable")
@@ -2097,8 +2097,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 164
-                    && "3.4.22".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 165
+                    && "3.4.23".equals(nm.group(1));
             check(ok, "T-47c 版本号恰为 99 / 3.2（v3.0.13 发布锚点）", "");
         }
 
@@ -2365,7 +2365,7 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ver = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 164 && "3.4.22".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 165 && "3.4.23".equals(nm.group(1));
             check(ver, "T-48-VER 版本锚点 99/3.2（T-42b~T-47c 六处已同步）", "");
         }
 
@@ -2506,8 +2506,10 @@ public class FeatureAuditTest {
             String hlc = stripComments(slice(dy307,
                     "private static boolean hideLiveCandidate(View v, String what)", "private static void hideGhost(View v)"));
             // v3.0.36 重锁：transparentDeep 新增 touched.add(v) 一行（保底台账）
-            check(count(hlc, ".+") == 46
-                            && sha256(hlc).equals("6cefc4ca57e8ce6e68f7fbdee84c23703c0566f26ac43088bcceefe3a861a970"),
+            // v3.4.23 重锁：transparentDeep 隐藏前新增 snapBeforeHide(v) 两行
+            // （宿主原值快照，恢复时不再硬拉 1f/VISIBLE）。函数体其余零改。
+            check(count(hlc, ".+") == 48
+                            && sha256(hlc).equals("43208546cc310b2fe8019a38c2e0bcc5d3d0704710dbceb7c013c500930afaab"),
                     "T-49-D5 hideLiveCandidate 函数体与基线逐字一致", "");
         }
         {
@@ -3090,6 +3092,40 @@ public class FeatureAuditTest {
                             + "            if (isKuaishou) {\n"
                             + "                hideKsShareGuide(lastRoot);\n"
                             + "            }\n", "");
+            // v3.4.23：隐藏原值快照 + 显示相位闸（新增块整段剥除，回到 3.4.22 基线）
+            {
+                int from = dyNorm.indexOf("    /**\n     * v3.4.23：隐藏前的宿主原值快照");
+                int to = dyNorm.indexOf("    private static final int SLOT_KS_LIVE", from);
+                if (from >= 0 && to > from) {
+                    dyNorm = dyNorm.substring(0, from) + dyNorm.substring(to);
+                }
+            }
+            {
+                int from = dyNorm.indexOf("    /**\n     * v3.4.23：写入隐藏值之前记一次宿主原值。");
+                int to = dyNorm.indexOf("    /**\n     * v3.0.6 P2/P3 共用的专用隐藏出口", from);
+                if (from >= 0 && to > from) {
+                    dyNorm = dyNorm.substring(0, from) + dyNorm.substring(to);
+                }
+            }
+            {
+                int from = dyNorm.indexOf("        // v3.4.23：有原值快照就按快照精确恢复");
+                int to = dyNorm.indexOf("        // v2.7.3：恢复路径同样单点兜底", from);
+                if (from >= 0 && to > from) {
+                    dyNorm = dyNorm.substring(0, from) + dyNorm.substring(to);
+                }
+            }
+            {
+                int from = dyNorm.indexOf("    /**\n     * v3.4.23：此刻是否处于「隐藏相位」");
+                int to = dyNorm.indexOf("    private static void hideEnabled() {", from);
+                if (from >= 0 && to > from) {
+                    dyNorm = dyNorm.substring(0, from) + dyNorm.substring(to);
+                }
+            }
+            dyNorm = dyNorm.replace("                snapBeforeHide(v);\n", "");
+            dyNorm = dyNorm.replace(
+                    "        // v3.4.23：显示相位一律恢复，绝不因布局事件把刚点亮的目标再压回去。\n"
+                            + "        boolean hideNow = on && phaseWantsHide();\n", "");
+            dyNorm = dyNorm.replace("            if (!hideNow) {\n", "            if (!on) {\n");
             String dyNormHash = sha256(dyNorm);
             String fetchBody = slice(cfg310, "private static long fetchInterval() {", "/** 屏幕是否亮着。");
             int fetchLines = count(fetchBody, ".+");
@@ -3571,8 +3607,8 @@ public class FeatureAuditTest {
             java.util.regex.Matcher nm313 = java.util.regex.Pattern
                     .compile("versionName\\s+\"([^\"]+)\"").matcher(gradle313);
             boolean ver313 = cm313.find() && nm313.find()
-                    && Integer.parseInt(cm313.group(1)) == 164
-                    && "3.4.22".equals(nm313.group(1));
+                    && Integer.parseInt(cm313.group(1)) == 165
+                    && "3.4.23".equals(nm313.group(1));
             check(ver313, "T-55-A5 版本锚点 99 / 3.2", "");
 
             // A6 · 变异实证：把 INFO 类目改坏，A1 守卫必须失效（证明断言非空转）
@@ -5397,6 +5433,35 @@ public class FeatureAuditTest {
                     "T-110-A9 命中走 diagForce（进云端日志），下次反馈能看出到底有没有遮上", "");
             check(dy2.contains(" && !containsVideoSurface(v, 0)") && dy2.contains(" && !containsVideoSurface(parent, 0)"),
                     "T-110-A10 两条规则都不碰含视频表面的容器（不动播放器）", "");
+        }
+
+        // ---------- T-111 v3.4.23 显示状态误伤治理 ----------
+        System.out.println("== T-111 显示相位误伤 ==");
+        {
+            String dy3 = read(dir.resolve("DouyinHook.java"));
+            check(dy3.contains("private static final java.util.Map<View, float[]> hidSnap"),
+                    "T-111-A1 新增宿主原值快照表（WeakHashMap，View 回收即失效）", "");
+            check(dy3.contains("private static void snapBeforeHide(View v)")
+                            && count(dy3, "snapBeforeHide\\(v\\);") == 3,
+                    "T-111-A2 三个隐藏写入点（transparentDeep 两处 + hideGhost 一处）都先记原值", "");
+            check(dy3.contains("if (hidSnap.containsKey(v))") && dy3.contains("new float[]{v.getAlpha(), (float) v.getVisibility()}"),
+                    "T-111-A3 只保留最早一次原值，避免把模块自己写的 0 当成宿主原值", "");
+            check(dy3.contains("float[] snap = hidSnap.remove(v)") && dy3.contains("int origVis = (int) snap[1]")
+                            && dy3.contains("float origAlpha = snap[0]"),
+                    "T-111-A4 恢复时取快照，按 [alpha, visibility] 精确还原", "");
+            check(dy3.contains("if (v.getVisibility() == View.INVISIBLE && origVis == View.VISIBLE)")
+                            && dy3.contains("if (v.getAlpha() == 0f && origAlpha > 0f)"),
+                    "T-111-A5 只撤销模块写过的值：宿主改过 alpha/visibility 的一律不碰", "");
+            check(dy3.contains("private static boolean phaseWantsHide()")
+                            && dy3.contains("(SystemClock.elapsedRealtime() % period) < hideMs")
+                            && dy3.contains("Math.max(1, Config.showSec) * 1000L"),
+                    "T-111-A6 相位判定与 tick 同口径（单调时钟取模，hideSec/showSec 同一对配置）", "");
+            check(dy3.contains("boolean hideNow = on && phaseWantsHide();")
+                            && dy3.contains("if (!hideNow) {")
+                            && count(dy3, "if \\(!hideNow\\) \\{") == 1,
+                    "T-111-A7 定向施加加相位闸：显示相位整表恢复，不再被布局事件压回去", "");
+            check(!dy3.contains("if (!on) {\n                showDeep(v);"),
+                    "T-111-A8 旧「只看开关」分支已被相位闸替换，不存在绕过路径", "");
         }
 
         System.out.println();

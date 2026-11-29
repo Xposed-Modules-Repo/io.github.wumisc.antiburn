@@ -141,6 +141,22 @@ public final class DouyinHook {
     private static final java.util.Set<View> touched =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<View, Boolean>());
 
+    /**
+     * v3.4.23：隐藏前的宿主原值快照 —— {@code [alpha, visibility]}。
+     *
+     * <p>旧版恢复路径只有一句「INVISIBLE→VISIBLE、alpha 0→1」，等于假定宿主控件本来
+     * 就该是「全不透明 + 可见」。可宿主自己也会写这两个值：快手「左滑查看详情」原文是
+     * 半透明白字（alpha≈0.6）、抖音点赞数有 0→1 的点亮动画、切页时宿主会把旧控件设
+     * INVISIBLE。旧版每轮显示相位都硬拉成 1f/VISIBLE，真机表现就是「显示相位比原本更
+     * 亮」「宿主已经收起的控件被点亮」。这里改为：藏之前记一次原值，恢复时只撤销
+     * 模块自己写进去的那个值，宿主中途改过的（alpha 已不是 0、visibility 已不是
+     * INVISIBLE）一律不碰。</p>
+     *
+     * <p>WeakHashMap：View 被回收后条目自动消失，不会泄漏。</p>
+     */
+    private static final java.util.Map<View, float[]> hidSnap =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<View, float[]>());
+
     private static final int SLOT_KS_LIVE = 0;
     private static final int SLOT_DY_LIVE = 1;
     private static final int SLOT_KS_FEED = 2;
@@ -2623,6 +2639,28 @@ public final class DouyinHook {
         scheduleCycle(1000);
     }
 
+    /**
+     * v3.4.23：此刻是否处于「隐藏相位」—— 与 {@link #tick()} 完全同一口径（单调时钟取模）。
+     *
+     * <p>布局事件驱动的定向施加（{@code updateTargetedHide}，onResume / onGlobalLayout 都会调）
+     * 此前只看「开关开没开」，完全不看相位。于是显示窗口里滑一下、键盘弹一下、列表刷新一下，
+     * 就会把 THH 四类目标（红果选集条 / 快手 feed / 直播命中）再压回去，用户看到的是
+     * 「显示相位刚亮起来的东西又没了，得等下一轮 tick 才回来」。这是显示状态被隐藏逻辑
+     * 侵入的典型误伤，这里补一道相位闸。</p>
+     */
+    private static boolean phaseWantsHide() {
+        if (!Config.enableStatus || !isScreenOn()) {
+            return false;
+        }
+        long hideMs = Math.max(1, Config.hideSec) * 1000L;
+        long showMs = Math.max(1, Config.showSec) * 1000L;
+        long period = hideMs + showMs;
+        if (period <= 0L) {
+            return false;
+        }
+        return (SystemClock.elapsedRealtime() % period) < hideMs;
+    }
+
     private static void hideEnabled() {
         // v3.2.30：总开关 / 灭屏必须在最前面拦。旧版只在 tick() 里判，onResume 与
         // onGlobalLayout 复用 hidden=true 直接调本方法时绕过了总闸 —— 用户关掉
@@ -3066,10 +3104,12 @@ public final class DouyinHook {
         // 否则会连带跳过后续所有区域，并让周期调度走异常分支。
         try {
             if (v.getVisibility() != View.GONE && v.getAlpha() != 0f) {
+                snapBeforeHide(v);
                 v.setAlpha(0f);
                 Log.i(TAG, what + " hidden: " + desc(v));
             }
             if (v.getVisibility() != View.INVISIBLE && v.getVisibility() != View.GONE) {
+                snapBeforeHide(v);
                 v.setVisibility(View.INVISIBLE);
             }
             // v3.0.36：写进保底台账。此后无论列表怎么抖、引用什么时候被丢，
@@ -3092,11 +3132,32 @@ public final class DouyinHook {
         }
         try {
             if (v.getAlpha() != 0f) {
+                snapBeforeHide(v);
                 v.setAlpha(0f);
             }
             touched.add(v);
         } catch (Throwable t) {
             Log.e(TAG, "ghost hide failed", t);
+        }
+    }
+
+    /**
+     * v3.4.23：写入隐藏值之前记一次宿主原值。
+     *
+     * <p>同一轮里一条控件可能先被 hideSafe 透明化、随后又被 hideGhost 再写一次 alpha；
+     * 只保留最早那次的原值（此时 alpha/visibility 还是宿主自己的状态），
+     * 否则会把「已经被我们写成 0」的中间值当成宿主原值存下来，恢复后就永远变不回原样。</p>
+     */
+    private static void snapBeforeHide(View v) {
+        if (v == null) {
+            return;
+        }
+        try {
+            if (hidSnap.containsKey(v)) {
+                return;
+            }
+            hidSnap.put(v, new float[]{v.getAlpha(), (float) v.getVisibility()});
+        } catch (Throwable ignored) {
         }
     }
 
@@ -3260,6 +3321,25 @@ public final class DouyinHook {
         // resetShift() 本体含 alpha!=1f→1f、INVISIBLE→VISIBLE，且另被 1952/1955/
         // 1958/2679/2684 五处调用，不能改它本体，只能在此换用专用方法。
         resetTranslationOnly(v);
+        // v3.4.23：有原值快照就按快照精确恢复 —— 只撤销「模块写进去的那个值」。
+        float[] snap = hidSnap.remove(v);
+        if (snap != null) {
+            try {
+                int origVis = (int) snap[1];
+                float origAlpha = snap[0];
+                if (v.getVisibility() == View.INVISIBLE && origVis == View.VISIBLE) {
+                    v.setVisibility(View.VISIBLE);
+                }
+                // 宿主自己改过 alpha（淡入/淡出/半透明）就不再插手，这才叫不误伤。
+                if (v.getAlpha() == 0f && origAlpha > 0f) {
+                    v.setAlpha(origAlpha);
+                    Log.i(TAG, "shown: " + desc(v));
+                }
+            } catch (Throwable t) {
+                Log.e(TAG, "show failed", t);
+            }
+            return;
+        }
         // v2.7.3：恢复路径同样单点兜底。showAll() 会在进/退直播时被频繁调用，
         // 这里一旦抛出，整轮 tick 中断，正是「退出直播后再也不隐藏」的直接触发点。
         try {
@@ -6017,8 +6097,10 @@ public final class DouyinHook {
     /** v3.0.7 单列表施加：门控开则隐藏（容器过 safeToHide），关则整表 showDeep 恢复。 */
     private static void applyTargetedList(int slot, List<View> list) {
         boolean on = targetedGate(slot);
+        // v3.4.23：显示相位一律恢复，绝不因布局事件把刚点亮的目标再压回去。
+        boolean hideNow = on && phaseWantsHide();
         for (View v : list) {
-            if (!on) {
+            if (!hideNow) {
                 showDeep(v);
                 continue;
             }
