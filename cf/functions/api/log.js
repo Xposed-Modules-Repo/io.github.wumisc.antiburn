@@ -9,6 +9,8 @@ const MAX_CONTACT = 120;
 const MAX_FEEDBACK_LOG = 40_000;
 /** 请求体上限：正常一条日志远小于这个数，超出直接拒绝，别让免费额度被刷爆。 */
 const MAX_BODY = 256 * 1024;
+/** v3.4.25：解压后上限。日志本身封顶 120KB，留一倍余量防 zip bomb。 */
+const MAX_INFLATED = 512 * 1024;
 /** moduleCode 合理区间：0..999。v3.4.0 起用于钳制删除范围（实际版本号才 142，留足余量）。 */
 const MAX_CODE = 999;
 /** ts 合理区间：允许前后 30 天偏差，防止伪造时间戳把日志排到几百年后。 */
@@ -36,9 +38,11 @@ export async function onRequestPost(context) {
     return json({ ok: false, error: "body too large" }, 413);
   }
 
+  // v3.4.25：客户端改成 gzip 上传（120KB 文本压到 ~13KB），传输和 D1 写入都快一个数量级。
+  // Workers 运行时不会自动解压请求体，这里自己按 Content-Encoding 解。
   let body;
   try {
-    body = await request.json();
+    body = JSON.parse(await readBody(request));
   } catch {
     return json({ ok: false, error: "bad json" }, 400);
   }
@@ -102,37 +106,45 @@ export async function onRequestPost(context) {
     //   2) 每个 (brand, model, ip) 组只留最近 3 条（ts 倒序，同 ts 按 id）；
     //   3) 全表硬上限 1000 条，防伪造 IP 刷库把免费额度吃光（正常用不到）。
     // 清理失败只记 warning，绝不影响本次日志已入库的事实。
-    let purged = 0;
-    let purgeWarning = null;
-    try {
-      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-      const d1 = await env.DB.prepare(`DELETE FROM logs WHERE ts < ?`).bind(cutoff).run();
-      purged += d1.meta && typeof d1.meta.changes === "number" ? d1.meta.changes : 0;
+    // v3.4.25：清理从「同步等」改成「响应后异步跑」。
+    //
+    // 线上实测：120KB 的包在冷连接下一次往返要 18 秒，其中 15 秒全耗在下面这三条
+    // 全表扫描（窗口函数分组 + 30 天 cutoff + 硬上限），而客户端读超时只有 10 秒 ——
+    // 于是数据其实已经入库，用户看到的却是「上传失败：SocketTimeoutException」，
+    // 反复重试还会堆出多条内容完全相同的记录。
+    // 现在 INSERT 成功就立刻回包，清理丢进 waitUntil 后台执行：
+    // 失败了最多少清一次，下次上传接着清，绝不会再把一次成功的上传变成「失败」。
+    const purge = (async () => {
+      try {
+        const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+        await env.DB.prepare(`DELETE FROM logs WHERE ts < ?`).bind(cutoff).run();
 
-      // 一条语句把**所有**分组都修到 3 条：老库里按 8 条留下的富余也会被顺手收掉。
-      const d2 = await env.DB.prepare(
-        `DELETE FROM logs
-           WHERE id IN (
-             SELECT id FROM (
-               SELECT id,
-                      ROW_NUMBER() OVER (
-                        PARTITION BY COALESCE(brand, '?'), COALESCE(model, '?'), COALESCE(ip, '?')
-                        ORDER BY ts DESC, id DESC
-                      ) AS rn
-                 FROM logs
-             ) WHERE rn > 3
-           )`
-      ).run();
-      purged += d2.meta && typeof d2.meta.changes === "number" ? d2.meta.changes : 0;
+        // 一条语句把**所有**分组都修到 3 条：老库里按 8 条留下的富余也会被顺手收掉。
+        await env.DB.prepare(
+          `DELETE FROM logs
+             WHERE id IN (
+               SELECT id FROM (
+                 SELECT id,
+                        ROW_NUMBER() OVER (
+                          PARTITION BY COALESCE(brand, '?'), COALESCE(model, '?'), COALESCE(ip, '?')
+                          ORDER BY ts DESC, id DESC
+                        ) AS rn
+                   FROM logs
+               ) WHERE rn > 3
+             )`
+        ).run();
 
-      const d3 = await env.DB.prepare(
-        `DELETE FROM logs WHERE id < (SELECT MAX(id) FROM logs) - 1000`
-      ).run();
-      purged += d3.meta && typeof d3.meta.changes === "number" ? d3.meta.changes : 0;
-    } catch (purgeErr) {
-      purgeWarning = String(purgeErr && purgeErr.message || purgeErr);
+        await env.DB.prepare(
+          `DELETE FROM logs WHERE id < (SELECT MAX(id) FROM logs) - 1000`
+        ).run();
+      } catch (purgeErr) {
+        console.log("purge failed: " + String(purgeErr && purgeErr.message || purgeErr));
+      }
+    })();
+    if (typeof context.waitUntil === "function") {
+      context.waitUntil(purge);
     }
-    return json({ ok: true, purged, purgeWarning });
+    return json({ ok: true, purged: 0, purge: "async" });
   } catch (err) {
     return json({ ok: false, error: String(err && err.message || err) }, 500);
   }
@@ -150,6 +162,25 @@ export async function onRequestOptions() {
 }
 
 /** 客户端 IP：Cloudflare 的 CF-Connecting-IP 最可信；拿不到再退 XFF 首段，都不行就记 "?"。 */
+/**
+ * 读请求体并还原成字符串。
+ * 支持 Content-Encoding: gzip（客户端压缩）；其余一律按明文 UTF-8 处理。
+ * 解压后超过 MAX_INFLATED 视为异常请求（防压缩炸弹把免费额度吃光）。
+ */
+async function readBody(request) {
+  const raw = await request.arrayBuffer();
+  const enc = String(request.headers.get("content-encoding") || "").toLowerCase();
+  if (!enc.includes("gzip")) {
+    return new TextDecoder("utf-8").decode(raw);
+  }
+  const stream = new Response(raw).body.pipeThrough(new DecompressionStream("gzip"));
+  const buf = await new Response(stream).arrayBuffer();
+  if (buf.byteLength > MAX_INFLATED) {
+    throw new Error("inflated too large");
+  }
+  return new TextDecoder("utf-8").decode(buf);
+}
+
 function clientIp(request) {
   const h = request.headers;
   const cf = h.get("cf-connecting-ip");

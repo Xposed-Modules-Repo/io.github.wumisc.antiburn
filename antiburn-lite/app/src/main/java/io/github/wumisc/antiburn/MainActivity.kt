@@ -202,7 +202,7 @@ data class AbState(
      */
     val uiStyle: String = detectedUiStyle(),
     val enablePoem: Boolean = false,
-    val enableBall: Boolean = false,
+    val enableBall: Boolean = true,
     val enableLog: Boolean = false,
     /**
      * v3.0.16：无障碍模式的应用内遮盖，默认开。
@@ -349,7 +349,7 @@ private val AbStateSaver = listSaver(
                 enableStatus = Bool(0, true),
                 enableNav = Bool(1),
                 enablePoem = Bool(2),
-                enableBall = Bool(3),
+                enableBall = Bool(3, true),
                 enableLog = Bool(4),
                 enableDouyinTop = Bool(5),
                 enableDouyinBottom = Bool(6),
@@ -471,7 +471,7 @@ object AbConf {
             // 诗句功能已下线（Hook 侧实现同步移除）：界面无入口、消费端已删，
             // 这里固定 false，避免老配置里的 enable_poem=1 被读进来再写回去。
             enablePoem = false,
-            enableBall = b(map["enable_ball"]),
+            enableBall = b(map["enable_ball"], true),
             enableLog = b(map["enable_log"]),
             // v3.0.16：缺键默认开（免 root 开箱可用）；LSPosed 引擎由服务端拦掉，不铺黑
             enableAppOverlay = b(map["enable_app_overlay"], true),
@@ -3177,7 +3177,9 @@ private fun GeneralFeaturePage(
             Text("重建配置", style = MaterialTheme.typography.labelMedium)
         }
     }
-    OptionRow("悬浮球", "点击切换隐藏控件", checked = state.enableBall, dark = dark,
+    // v3.4.25：默认开。按钮藏没藏，用户没有别的途径能知道 —— 球就是那扇门。
+    OptionRow("悬浮球 · 引导", "视频 App 里的小圆球：点它全部显示被藏起的按钮，长按打开设置",
+        checked = state.enableBall, dark = dark,
         onCheckedChange = { on -> onStateChange { s -> s.copy(enableBall = on) } })
     // v3.0.16：无障碍模式的应用内遮盖开关。仅 overlay 引擎生效，LSPosed 引擎不铺黑。
     OptionRow("无障碍应用内遮盖", "免 root：周期遮盖抖音/红果/快手/B站固定区域（会短暂出现黑块）",

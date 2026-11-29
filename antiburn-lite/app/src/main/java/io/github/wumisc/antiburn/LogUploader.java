@@ -6,9 +6,12 @@ import android.os.Build;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.util.zip.GZIPOutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -36,8 +39,20 @@ final class LogUploader {
     static final int CONTACT_MAX = 120;
     static final int FEEDBACK_LOG_MAX = 40_000;
     private static final int LOG_CAP = 120_000;
-    private static final int CONNECT_MS = 8_000;
-    private static final int READ_MS = 10_000;
+    /**
+     * v3.4.25：超时全部上调 + gzip + 一次重试。
+     *
+     * <p>线上实测（2026-11-29）：120KB 的包在服务端冷查询时一次往返要 18 秒，
+     * 而客户端只等 10 秒 —— 数据其实已经入库，用户看到的却是
+     * 「上传失败：SocketTimeoutException」，再点一次就多出一条一模一样的记录。
+     * 现在：正文压缩（120KB 文本压到 ~13KB）、连接 12 秒 / 读 30 秒、
+     * 5xx 与超时自动重试一次（间隔 3 秒），4xx 是我们自己发错，不重试。</p>
+     */
+    private static final int CONNECT_MS = 12_000;
+    private static final int READ_MS = 30_000;
+    /** 失败重试次数（不含首次）。 */
+    private static final int RETRY_TIMES = 1;
+    private static final long RETRY_DELAY_MS = 3_000L;
 
     /** 上传端点（Cloudflare Pages Function，落 D1 antiburn-logs）。 */
     static final String ENDPOINT = "https://antiburn-log.pages.dev/api/log";
@@ -135,36 +150,24 @@ final class LogUploader {
         if (ENDPOINT.isBlank() || ENDPOINT.equals(ENDPOINT_PLACEHOLDER)) {
             return "上传地址尚未配置（等待云端部署）";
         }
-        HttpURLConnection cn = null;
         try {
             JSONObject payload = new JSONObject();
             JSONObject env = new JSONObject(collectEnv());
             payload.put("env", env);
             payload.put("ts", System.currentTimeMillis());
             payload.put("log", collectLog(c));
-            byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
 
-            cn = (HttpURLConnection) new URL(ENDPOINT).openConnection();
-            cn.setRequestMethod("POST");
-            cn.setConnectTimeout(CONNECT_MS);
-            cn.setReadTimeout(READ_MS);
-            cn.setRequestProperty("Content-Type", "application/json;charset=utf-8");
-            cn.setRequestProperty("Content-Length", String.valueOf(body.length));
-            cn.setDoOutput(true);
-            try (OutputStream os = cn.getOutputStream()) {
-                os.write(body);
-            }
-            int code = cn.getResponseCode();
+            int code = postJson(payload);
             if (code >= 200 && code < 300) {
                 return "日志已上传 · " + collectEnv().get("module");
             }
             return "上传失败：服务端返回 " + code;
         } catch (Throwable t) {
-            return "上传失败：" + t.getClass().getSimpleName();
-        } finally {
-            if (cn != null) {
-                cn.disconnect();
+            // 超时要讲清楚「可能已经收到」：否则用户会反复点，堆出一串相同记录
+            if (t instanceof java.net.SocketTimeoutException) {
+                return "上传超时 · 服务端可能已收到，可在云端核对";
             }
+            return "上传失败：" + t.getClass().getSimpleName();
         }
     }
 
@@ -190,7 +193,6 @@ final class LogUploader {
             // 反馈本身就是用户主动送出的内容，但日志仍属诊断数据：没同意过就只发正文。
             return "请先在上传日志处同意诊断信息共享";
         }
-        HttpURLConnection cn = null;
         try {
             JSONObject payload = new JSONObject();
             payload.put("env", new JSONObject(collectEnv()));
@@ -206,30 +208,70 @@ final class LogUploader {
                 log = log.substring(log.length() - FEEDBACK_LOG_MAX);
             }
             payload.put("log", log == null ? "" : log);
-            byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
-
-            cn = (HttpURLConnection) new URL(ENDPOINT).openConnection();
-            cn.setRequestMethod("POST");
-            cn.setConnectTimeout(CONNECT_MS);
-            cn.setReadTimeout(READ_MS);
-            cn.setRequestProperty("Content-Type", "application/json;charset=utf-8");
-            cn.setRequestProperty("Content-Length", String.valueOf(body.length));
-            cn.setDoOutput(true);
-            try (OutputStream os = cn.getOutputStream()) {
-                os.write(body);
-            }
-            int code = cn.getResponseCode();
+            int code = postJson(payload);
             if (code >= 200 && code < 300) {
                 return "反馈已送达，谢谢";
             }
             return "反馈发送失败：服务端返回 " + code;
         } catch (Throwable t) {
             return "反馈发送失败：" + t.getClass().getSimpleName();
-        } finally {
-            if (cn != null) {
-                cn.disconnect();
+        }
+    }
+
+    /**
+     * v3.4.25：统一发送。gzip 压缩正文 + 5xx/超时重试一次。
+     *
+     * @return HTTP 状态码（含 4xx，调用方按状态码给文案）；网络异常或 5xx 重试后仍失败则抛出。
+     */
+    private static int postJson(JSONObject payload) throws IOException {
+        IOException last = null;
+        for (int attempt = 0; attempt <= RETRY_TIMES; attempt++) {
+            if (attempt > 0) {
+                try {
+                    Thread.sleep(RETRY_DELAY_MS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            HttpURLConnection cn = null;
+            try {
+                byte[] gz = gzip(payload.toString().getBytes(StandardCharsets.UTF_8));
+                cn = (HttpURLConnection) new URL(ENDPOINT).openConnection();
+                cn.setRequestMethod("POST");
+                cn.setConnectTimeout(CONNECT_MS);
+                cn.setReadTimeout(READ_MS);
+                cn.setRequestProperty("Content-Type", "application/json;charset=utf-8");
+                // 服务端 functions/api/log.js 已按 Content-Encoding 解压（Workers 不会自动解）
+                cn.setRequestProperty("Content-Encoding", "gzip");
+                cn.setRequestProperty("Content-Length", String.valueOf(gz.length));
+                cn.setDoOutput(true);
+                try (OutputStream os = cn.getOutputStream()) {
+                    os.write(gz);
+                }
+                int code = cn.getResponseCode();
+                if (code < 500) {
+                    return code;      // 2xx 成功；4xx 是我们自己发错，重试没意义
+                }
+                last = new IOException("HTTP " + code);
+            } catch (IOException e) {
+                last = e;
+            } finally {
+                if (cn != null) {
+                    cn.disconnect();
+                }
             }
         }
+        throw last != null ? last : new IOException("unknown");
+    }
+
+    /** 日志是纯文本，压缩率通常 8~10 倍：120KB → 13KB，弱网下差别就是「能不能传上去」。 */
+    private static byte[] gzip(byte[] src) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(src.length / 6 + 64);
+        try (GZIPOutputStream gz = new GZIPOutputStream(bos)) {
+            gz.write(src);
+        }
+        return bos.toByteArray();
     }
 
     private static String safe(String v) {

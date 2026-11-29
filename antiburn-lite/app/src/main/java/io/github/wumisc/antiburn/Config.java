@@ -79,7 +79,8 @@ public final class Config {
     /** v3.4.24：抖音右下角静音喇叭独立开关（视频页常见的常驻圆形图标，纯图形无文字）。 */
     public static volatile boolean enableDyMute = false;
     public static volatile boolean enablePoem = false;
-    public static volatile boolean enableBall = false;
+    /** v3.4.25：默认开启——球是「用户发现隐藏区域」的唯一入口，默认关等于没人知道。 */
+    public static volatile boolean enableBall = true;
     public static volatile String customPoems = "";
     public static volatile boolean enableIcon = false;
     /**

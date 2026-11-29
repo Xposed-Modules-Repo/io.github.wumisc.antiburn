@@ -405,6 +405,15 @@ public final class DouyinHook {
     private static volatile int ballTop = -1;
     /** v3.0.14：拖到屏幕最下方松手后「收起」，球隐藏；下次打开/进入新页面时自动恢复。 */
     private static volatile boolean ballDocked = false;
+    /**
+     * v3.4.25：球的引导气泡。
+     *
+     * <p>用户反馈「不知道有这个功能」——球默认开在屏幕边缘，但 44dp 的灰圆点没有任何提示，
+     * 大多数人以为那是 App 自己的东西。所以第一次出现时贴一句说明，点一下/6 秒后消失。</p>
+     */
+    private static volatile View ballBubble;
+    /** 本进程是否已经提示过（抖音进程常驻，一天一次就够，不落盘）。 */
+    private static boolean ballIntroShown = false;
 
     private static final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -5223,10 +5232,20 @@ public final class DouyinHook {
             final float[] down = new float[2];
             final int[] start = new int[2];
             final boolean[] dragged = {false};
+            final boolean[] longPressed = {false};
+            final Runnable[] longPress = new Runnable[1];
             ball.setOnTouchListener((v, event) -> {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         down[0] = event.getRawX();
+                        longPressed[0] = false;
+                        // v3.4.25：长按 600ms 打开模块设置（球是「发现入口」，得有一扇通往设置的门）
+                        handler.removeCallbacks(longPress[0]);
+                        longPress[0] = () -> {
+                            longPressed[0] = true;
+                            openSettingsFromBall(v.getContext());
+                        };
+                        handler.postDelayed(longPress[0], 600);
                         down[1] = event.getRawY();
                         // v2.5：decor 不一定是 FrameLayout，旧版在 OnTouch 回调里
                         // 直接强转会崩抖音（不在 ensureBall 的 try 内）。
@@ -5248,6 +5267,7 @@ public final class DouyinHook {
                             dragged[0] = true;
                         }
                         if (dragged[0]) {
+                            handler.removeCallbacks(longPress[0]);
                             ViewGroup.LayoutParams p = v.getLayoutParams();
                             if (p instanceof android.widget.FrameLayout.LayoutParams) {
                                 android.widget.FrameLayout.LayoutParams flp =
@@ -5266,9 +5286,10 @@ public final class DouyinHook {
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        if (!dragged[0]) {
+                        handler.removeCallbacks(longPress[0]);
+                        if (!dragged[0] && !longPressed[0]) {
                             toggleForceShow(); // 短按 = 点击切换显/藏
-                        } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                        } else if (dragged[0] && event.getActionMasked() == MotionEvent.ACTION_UP) {
                             // v3.0.14：拖到屏幕最下方（贴底）松手 → 收起隐藏；
                             // 下次打开/进入新页面时自动恢复（见 ensureBall 的 ballDocked 分支）。
                             ViewGroup.LayoutParams p2 = v.getLayoutParams();
@@ -5301,6 +5322,11 @@ public final class DouyinHook {
             // 若在随后插入，球会被盖住；这里先摆正一次，后续由 tick 的保活继续纠正。
             ball.bringToFront();
             ballView = ball;
+            // v3.4.25：第一次出现时贴一句引导，用户才知道这颗球是干什么的
+            if (!ballIntroShown) {
+                ballIntroShown = true;
+                showBallBubble(decor, ball, size, "固定按钮已被隐藏 · 点我全部显示", 6000);
+            }
             Log.i(TAG, "floating ball on decor forceShow=" + forceShow);
         } catch (Throwable t) {
             Log.e(TAG, "ball create failed", t);
@@ -5309,6 +5335,7 @@ public final class DouyinHook {
     }
 
     private static void removeBall() {
+        dismissBallBubble();
         ballDocked = false;   // 关闭开关 / 换页后重建 → 不再保持收起
         if (ballView == null) {
             return;
@@ -5333,18 +5360,118 @@ public final class DouyinHook {
         if (ballView instanceof TextView) {
             applyBallFace((TextView) ballView);
         }
+        // v3.4.25：点了要有回音，否则用户不确定「刚才那一下到底做了什么」
+        View decor = currentDecor;
+        View ball = ballView;
+        if (decor != null && ball instanceof TextView && !ballDocked) {
+            showBallBubble(decor, ball, ball.getWidth(), forceShow
+                    ? "已全部显示 · 再点一次恢复隐藏"
+                    : "已恢复隐藏 · 点我可再显示", 2200);
+        }
         Log.i(TAG, "forceShow=" + forceShow);
     }
 
-    /** 悬浮球外观：藏=灰底"藏"，显=绿底"显" */
+    /** v3.4.25：贴着球显示一句提示，到点自动消失；点球/切页也会清掉。 */
+    private static void showBallBubble(View decor, View ball, int ballSize, String text, int ms) {
+        if (!(decor instanceof ViewGroup) || ball == null) {
+            return;
+        }
+        try {
+            dismissBallBubble();
+            Context ctx = decor.getContext();
+            DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+            TextView b = new TextView(ctx);
+            b.setText(text);
+            b.setTextSize(12);
+            b.setTextColor(0xFFFFFFFF);
+            b.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable gd = new GradientDrawable();
+            gd.setColor(0xE61F1F1F);
+            gd.setCornerRadius(14 * dm.density);
+            gd.setStroke((int) (dm.density + 0.5f), 0x33FFFFFF);
+            b.setBackground(gd);
+            int ph = (int) (10 * dm.density);
+            int pv = (int) (7 * dm.density);
+            b.setPadding(ph, pv, ph, pv);
+            b.setMaxWidth((int) (dm.widthPixels * 0.62f));
+            b.measure(View.MeasureSpec.makeMeasureSpec((int) (dm.widthPixels * 0.62f),
+                            View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int bw = b.getMeasuredWidth();
+            int bh = b.getMeasuredHeight();
+            ViewGroup.LayoutParams ap = ball.getLayoutParams();
+            int bLeft = 0;
+            int bTop = 0;
+            if (ap instanceof android.widget.FrameLayout.LayoutParams) {
+                android.widget.FrameLayout.LayoutParams flp =
+                        (android.widget.FrameLayout.LayoutParams) ap;
+                bLeft = flp.leftMargin - bw - (int) (8 * dm.density);
+                if (bLeft < (int) (6 * dm.density)) {
+                    bLeft = flp.leftMargin + ballSize + (int) (8 * dm.density);
+                }
+                bTop = flp.topMargin + (ballSize - bh) / 2;
+            }
+            android.widget.FrameLayout.LayoutParams lp =
+                    new android.widget.FrameLayout.LayoutParams(bw, bh);
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.leftMargin = Math.max(0, Math.min(bLeft, dm.widthPixels - bw));
+            lp.topMargin = Math.max(0, Math.min(bTop, dm.heightPixels - bh));
+            ((ViewGroup) decor).addView(b, lp);
+            b.bringToFront();
+            ballBubble = b;
+            handler.removeCallbacks(bubbleFade);
+            handler.postDelayed(bubbleFade, ms);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final Runnable bubbleFade = new Runnable() {
+        @Override
+        public void run() {
+            dismissBallBubble();
+        }
+    };
+
+    private static void dismissBallBubble() {
+        View b = ballBubble;
+        ballBubble = null;
+        if (b != null && b.getParent() instanceof ViewGroup) {
+            try {
+                ((ViewGroup) b.getParent()).removeView(b);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** v3.4.25：长按球打开模块设置页 —— 引导的终点必须是「能改」。 */
+    private static void openSettingsFromBall(Context ctx) {
+        try {
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+            i.setClassName("io.github.wumisc.antiburn", "io.github.wumisc.antiburn.MainActivity");
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (!(ctx instanceof Activity)) {
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            ctx.startActivity(i);
+            XposedInit.diag("BALL open settings");
+        } catch (Throwable t) {
+            Log.e(TAG, "ball open settings failed", t);
+        }
+    }
+
+    /** 悬浮球外观：藏=深色半透明「隐」，显=绿底「显」（v3.4.25 换掉原来那圈刺眼白描边） */
     private static void applyBallFace(TextView ball) {
+        Context ctx = ball.getContext();
+        float d = ctx.getResources().getDisplayMetrics().density;
         GradientDrawable gd = new GradientDrawable();
         gd.setShape(GradientDrawable.OVAL);
-        gd.setColor(forceShow ? 0xFF2E8B57 : 0xAA333333);
-        gd.setStroke(2, 0xAAFFFFFF);
+        gd.setColor(forceShow ? 0xCC2E8B57 : 0xCC1A1A1A);
+        gd.setStroke((int) (1 * d + 0.5f), 0x66FFFFFF);
         ball.setBackground(gd);
         ball.setTextColor(0xFFFFFFFF);
-        ball.setText(forceShow ? "显" : "藏");
+        ball.setTextSize(12);
+        ball.setText(forceShow ? "显" : "隐");
+        ball.setAlpha(0.94f);
     }
 
     private static boolean isScreenOn() {
