@@ -42,13 +42,12 @@ OLED 像素随点亮时长累积衰减：状态栏的时钟、信号、电量，
 ## 目录
 
 ```
-antiburn-lite/   模块源码（Android，Java + 少量 Compose/Kotlin）
-tests/           本地验证套件（javac 直跑，不需要模拟器）
-cf/              日志上传后端（Cloudflare Pages Functions + D1）
-docs/            版本说明与设计记录
-.github/         issue 模板
-assets/          图标与商店素材
+README.md    安装与功能说明
+LICENSE      AGPL-3.0
+assets/      图标与商店素材
 ```
+
+模块源码、本地验证套件（`tests/`）、日志后端（`cf/`）与逐版本说明（`docs/`）都在主仓库：<https://github.com/wumisc/antiburn>
 
 ## 版本
 
