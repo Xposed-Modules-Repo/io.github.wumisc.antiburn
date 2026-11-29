@@ -5565,6 +5565,21 @@ public class FeatureAuditTest {
                     "T-114-A6 日志与反馈共用同一条发送路径", "");
         }
 
+        // ---------- T-115 公益接口独立化（antiburn-kids/v1） ----------
+        System.out.println("== T-115 公益接口 ==");
+        {
+            String fetch = read(dir.resolve("../../../../../../../../../tools/fetch_missing_kids.py"));
+            String store = read(dir.resolve("WelfareStore.java"));
+            check(fetch.contains("\"api\": \"antiburn-kids/v1\"")
+                            && fetch.contains("\"layout\": \"layout.json\""),
+                    "T-115-A1 抓取脚本固定输出 api / layout 两个接口标识（重抓不会丢）", "");
+            check(fetch.contains("if len(find_items) < 3:") && fetch.contains("find_items = []"),
+                    "T-115-A2 寻家条目不足 3 条不覆盖旧数据，接口不会突然变空", "");
+            check(store.contains("URL_RAW") && store.contains("URL_CDN")
+                            && store.contains("optJSONArray(\"items\")"),
+                    "T-115-A3 App 侧仍按 items / items_findhome 读，新增键不影响老版本", "");
+        }
+
         System.out.println();
         System.out.println("结果：" + pass + " 通过 / " + fail + " 失败");
         if (fail > 0) {
