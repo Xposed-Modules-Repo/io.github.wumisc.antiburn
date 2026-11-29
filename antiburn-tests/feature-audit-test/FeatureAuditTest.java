@@ -1817,8 +1817,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 163
-                    && "3.4.21".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 164
+                    && "3.4.22".equals(nm.group(1));
             check(ok, "T-42b 版本锚点恰为 99 / 3.2（非区间，锁死发布锚点）", "");
         }
         check(hook297raw.contains("SAFE_RESTORE") && hook297raw.contains("DRAMA_PAYWALL_HIDE"),
@@ -1893,8 +1893,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 163
-                    && "3.4.21".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 164
+                    && "3.4.22".equals(nm.group(1));
             // 与 T-42b 断言同源，是发布前的双重防回退锁，不冒充新增不变量（评审建议改标签）。
             check(ok, "T-43c P3 版本锚点与 T-42b 双重锁定（99/3.2）（发布前防回退，非新增不变量）", "");
         }
@@ -1932,8 +1932,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 163
-                    && "3.4.21".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 164
+                    && "3.4.22".equals(nm.group(1));
             check(ok, "T-44c 版本号恰为 99 / 3.2（发布锚点）", "");
         }
 
@@ -1975,8 +1975,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 163
-                    && "3.4.21".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 164
+                    && "3.4.22".equals(nm.group(1));
             check(ok, "T-45c 版本号恰为 99 / 3.2（发布锚点）", "");
         }
 
@@ -2052,8 +2052,8 @@ public class FeatureAuditTest {
             // ⑤ 版本锚点 + 辅助方法只读性
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
-            boolean ver = cm.find() && nm.find() && Integer.parseInt(cm.group(1)) == 163
-                    && "3.4.21".equals(nm.group(1));
+            boolean ver = cm.find() && nm.find() && Integer.parseInt(cm.group(1)) == 164
+                    && "3.4.22".equals(nm.group(1));
             String helper = stripComments(slice(dy304raw, "private static boolean hasChildByClass(View v, String target)",
                     "private static int scoreRight(ViewGroup g)"));
             boolean readonly = helper.contains("MAX_DEPTH") && helper.contains("catch (Throwable")
@@ -2097,8 +2097,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 163
-                    && "3.4.21".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 164
+                    && "3.4.22".equals(nm.group(1));
             check(ok, "T-47c 版本号恰为 99 / 3.2（v3.0.13 发布锚点）", "");
         }
 
@@ -2365,7 +2365,7 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ver = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 163 && "3.4.21".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 164 && "3.4.22".equals(nm.group(1));
             check(ver, "T-48-VER 版本锚点 99/3.2（T-42b~T-47c 六处已同步）", "");
         }
 
@@ -3063,6 +3063,33 @@ public class FeatureAuditTest {
                             + "            if (isVideoApp && !isDrama) {\n"
                             + "                hideDyTopTabs(lastRoot);\n"
                             + "            }\n", "");
+            // v3.4.22：快手头像关注光圈 + 底部「分享给」条（新增块整段剥除）
+            dyNorm = dyNorm.replace(
+                    "    /** v3.4.22：头像关注光圈 / 分享给条的命中数去抖。 */\n"
+                            + "    private static int lastKsFollowN = 0;\n"
+                            + "    private static int lastKsShareN = 0;\n", "");
+            {
+                int from = dyNorm.indexOf("    /**\n     * v3.4.22：快手右侧「头像 + 关注」光圈。");
+                int to = dyNorm.indexOf("    private static final String[] KS_ACTION_TEXTS");
+                if (from >= 0 && to > from) {
+                    dyNorm = dyNorm.substring(0, from) + dyNorm.substring(to);
+                }
+            }
+            {
+                int from = dyNorm.indexOf("    /**\n     * v3.4.22：快手「头像 + 关注」光圈幽灵隐藏。");
+                int to = dyNorm.indexOf("    /**\n     * v3.4.19：右下角静音喇叭按钮。");
+                if (from >= 0 && to > from) {
+                    dyNorm = dyNorm.substring(0, from) + dyNorm.substring(to);
+                }
+            }
+            dyNorm = dyNorm.replace(
+                    "                // v3.4.22：头像 + 关注光圈（图文页与视频页结构不同，单独按 id 补）\n"
+                            + "                hideKsFollowPill(lastRoot);\n", "");
+            dyNorm = dyNorm.replace(
+                    "            // v3.4.22：快手图文 / 视频页底部的「分享给：<昵称>」快捷分享条\n"
+                            + "            if (isKuaishou) {\n"
+                            + "                hideKsShareGuide(lastRoot);\n"
+                            + "            }\n", "");
             String dyNormHash = sha256(dyNorm);
             String fetchBody = slice(cfg310, "private static long fetchInterval() {", "/** 屏幕是否亮着。");
             int fetchLines = count(fetchBody, ".+");
@@ -3544,8 +3571,8 @@ public class FeatureAuditTest {
             java.util.regex.Matcher nm313 = java.util.regex.Pattern
                     .compile("versionName\\s+\"([^\"]+)\"").matcher(gradle313);
             boolean ver313 = cm313.find() && nm313.find()
-                    && Integer.parseInt(cm313.group(1)) == 163
-                    && "3.4.21".equals(nm313.group(1));
+                    && Integer.parseInt(cm313.group(1)) == 164
+                    && "3.4.22".equals(nm313.group(1));
             check(ver313, "T-55-A5 版本锚点 99 / 3.2", "");
 
             // A6 · 变异实证：把 INFO 类目改坏，A1 守卫必须失效（证明断言非空转）
@@ -5334,6 +5361,42 @@ public class FeatureAuditTest {
             check(sr2.contains("SELFLOAD stage-null bundle") && sr2.contains("SELFLOAD stage-null fd")
                             && sr2.contains("SELFLOAD stage-fail "),
                     "T-109-A7 出示 stage 三种失败原因，别再只剩一句 CNFE", "");
+        }
+
+        // ---------- T-110 v3.4.22 快手头像关注光圈 + 底部「分享给」条 ----------
+        System.out.println("== T-110 快手头像关注 / 分享给条 ==");
+        {
+            String dy2 = read(dir.resolve("DouyinHook.java"));
+            check(dy2.contains("private static final String[] KS_FOLLOW_IDS = {\"slide_play_right_follow\"")
+                            && count(dy2, "\"slide_play_(living_(window|tip)|cdn_living_tip)\"") == 3,
+                    "T-110-A1 头像关注光圈按 id 名单覆盖（含直播态同位的 living_* 三枚）", "");
+            check(dy2.contains("\"tv_right_information_share_guide\""),
+                    "T-110-A2 底部「分享给：昵称」条有自己的 id 名单（此前无任何规则覆盖）", "");
+            check(count(dy2, "private static void hideKsFollowPill\\(View root\\)") == 1
+                            && count(dy2, "private static void collectKsFollowPill\\(") == 1
+                            && count(dy2, "private static void hideKsShareGuide\\(View root\\)") == 1,
+                    "T-110-A3 三个新函数各只定义一次（收集器与两条隐藏规则）", "");
+            check(dy2.contains("hideKsFollowPill(lastRoot);")
+                            && dy2.contains("hideKsMute(lastRoot);"),
+                    "T-110-A4 头像规则挂在快手右侧列同一分支（跟右侧开关同生共死）", "");
+            check(dy2.contains("hideKsShareGuide(lastRoot);")
+                            && dy2.indexOf("hideKsShareGuide(lastRoot);") > dy2.indexOf("boolean hideBottom"),
+                    "T-110-A5 分享给条挂在「底部操作栏」分支内，只有底部开关开着才动手", "");
+            check(dy2.contains("|| !Config.enableRightActions)") && dy2.contains("|| !Config.enableKsBottom)"),
+                    "T-110-A6 两条规则各自守自己的开关，关掉即不遮", "");
+            check(dy2.contains("vw < w * 0.22f && vh < h * 0.20f")
+                            && dy2.contains("l[0] + vw / 2 > w * 0.60f")
+                            && dy2.contains("parent.getWidth() <= w * 0.80f")
+                            && dy2.contains("parent.getHeight() <= h * 0.14f")
+                            && dy2.contains("pl[1] + parent.getHeight() > h * 0.70f"),
+                    "T-110-A7 几何限域：光圈窄且贴右缘；分享条只吃矮横条，结构变了退回单节点", "");
+            check(count(dy2, "hideGhost\\(target\\);") == 1
+                            && dy2.contains("for (View v : hits) {"),
+                    "T-110-A8 一律 hideGhost（不透明化、可点），并进 touched 台账随显示相位还原", "");
+            check(dy2.contains("\"KS-FOLLOW x\" + hits.size()") && dy2.contains("\"KS-SHARE x1 \" + mode"),
+                    "T-110-A9 命中走 diagForce（进云端日志），下次反馈能看出到底有没有遮上", "");
+            check(dy2.contains(" && !containsVideoSurface(v, 0)") && dy2.contains(" && !containsVideoSurface(parent, 0)"),
+                    "T-110-A10 两条规则都不碰含视频表面的容器（不动播放器）", "");
         }
 
         System.out.println();

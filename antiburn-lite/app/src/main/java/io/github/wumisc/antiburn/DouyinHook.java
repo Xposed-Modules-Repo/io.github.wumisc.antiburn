@@ -2760,6 +2760,8 @@ public final class DouyinHook {
                 hideKsRightById(lastRoot);
                 hideKsEntryById(lastRoot);
                 hideKsMute(lastRoot);
+                // v3.4.22：头像 + 关注光圈（图文页与视频页结构不同，单独按 id 补）
+                hideKsFollowPill(lastRoot);
             }
         } else {
             for (View v : rightList) {
@@ -2790,6 +2792,10 @@ public final class DouyinHook {
         if (hideBottom) {
             for (View v : bottomList) {
                 hideSafe(v, "bottom");
+            }
+            // v3.4.22：快手图文 / 视频页底部的「分享给：<昵称>」快捷分享条
+            if (isKuaishou) {
+                hideKsShareGuide(lastRoot);
             }
         } else {
             for (View v : bottomList) {
@@ -4142,6 +4148,9 @@ public final class DouyinHook {
     private static int lastKsLabelN = -1;
     /** v3.4.17：按 id 补遮时的命中数，用于「数量变化才写日志」的去抖。 */
     private static int lastKsIdN = 0;
+    /** v3.4.22：头像关注光圈 / 分享给条的命中数去抖。 */
+    private static int lastKsFollowN = 0;
+    private static int lastKsShareN = 0;
     private static int lastDramaRecoN = -1;
 
     /** 快手互动按钮的朗读/显示文案（精确短文本才认，避免命中视频文案）。 */
@@ -4170,6 +4179,24 @@ public final class DouyinHook {
      */
     private static final String[] KS_MUTE_IDS = {"cancel_mute_button"};
     private static final String[] KS_MUTE_TEXTS = {"取消静音", "静音"};
+    /**
+     * v3.4.22：快手右侧「头像 + 关注」光圈。
+     *
+     * <p>真机 RDUMP 实测：外层 AvatarWithFollow 容器 id={@code slide_play_right_follow}（221x220），
+     * 内部头像 View id={@code slide_play_avatar_click_area}（221x195）；
+     * 同位置直播态还会叠 {@code slide_play_living_window / _living_tip / _cdn_living_tip}。
+     * 它贴在右缘、尺寸约 17% 屏宽，是图文页和视频页都在的常驻烧屏面。</p>
+     */
+    private static final String[] KS_FOLLOW_IDS = {"slide_play_right_follow",
+            "slide_play_avatar_click_area", "slide_play_living_window",
+            "slide_play_living_tip", "slide_play_cdn_living_tip"};
+    /**
+     * v3.4.22：底部「分享给：&lt;昵称&gt;」快捷分享条。
+     *
+     * <p>真机 RDUMP 实测 id={@code tv_right_information_share_guide}（文本就是昵称，229x61），
+     * 它是常驻的静态横条，之前任何区域规则都没覆盖到。</p>
+     */
+    private static final String[] KS_SHARE_IDS = {"tv_right_information_share_guide"};
     private static final String[] KS_ACTION_TEXTS = {"点赞", "赞", "评论", "分享", "收藏", "喜欢"};
     /** 红果推荐栏里必然出现的标签词。 */
     private static final String[] DRAMA_RECO_TEXTS = {"推荐", "猜你喜欢", "热播", "为你推荐",
@@ -4268,6 +4295,128 @@ public final class DouyinHook {
         if (hits.size() != lastKsIdN) {
             lastKsIdN = hits.size();
             Log.i(TAG, "KS-ID x" + hits.size());
+        }
+    }
+
+    /**
+     * v3.4.22：快手「头像 + 关注」光圈幽灵隐藏。
+     *
+     * <p>为什么单独一条：图文页（{@code photo_detail_* } 那一套结构）里右侧没有点赞列，
+     * {@code rightList} 收不到它；而 id 白名单里虽有 {@code slide_play_right_follow}，
+     * 它只在被 collector 命中的节点上才生效。这里改成「按 id 全树扫 + 右缘几何限域」，
+     * 与右侧列同一个开关（右侧互动列），走 hideGhost —— 头像和关注按钮照样能点，只是不发光。</p>
+     */
+    private static void hideKsFollowPill(View root) {
+        if (root == null || forceShow || !root.isAttachedToWindow()
+                || !Config.enableRightActions) {
+            return;
+        }
+        int w = screenW(root);
+        int h = screenH(root);
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        java.util.List<View> hits = new ArrayList<>();
+        collectKsFollowPill(root, hits, 0, w, h);
+        for (View v : hits) {
+            hideGhost(v);
+        }
+        if (hits.size() != lastKsFollowN) {
+            lastKsFollowN = hits.size();
+            XposedInit.diagForce("KS-FOLLOW x" + hits.size() + (hits.isEmpty() ? " (not found)" : ""));
+        }
+    }
+
+    private static void collectKsFollowPill(View v, java.util.List<View> out, int depth, int w, int h) {
+        if (v == null || depth > MAX_DEPTH || out.size() >= 4) {
+            return;
+        }
+        if (isOwnOverlay(v)) {
+            return;
+        }
+        boolean hit = false;
+        try {
+            String n = resName(v);
+            for (String k : KS_FOLLOW_IDS) {
+                if (k.equals(n)) {
+                    hit = true;
+                    break;
+                }
+            }
+            int vw = v.getWidth();
+            int vh = v.getHeight();
+            if (hit && vw > 0 && vh > 0
+                    && vw < w * 0.22f && vh < h * 0.20f      // 头像光圈：窄且不高，不吃内容卡
+                    && !containsVideoSurface(v, 0)) {
+                int[] l = loc(v);
+                if (l != null && l[0] + vw / 2 > w * 0.60f) {   // 必须贴在右缘
+                    out.add(v);
+                } else {
+                    hit = false;
+                }
+            } else {
+                hit = false;
+            }
+        } catch (Throwable ignored) {
+            hit = false;
+        }
+        if (hit || !(v instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup g = (ViewGroup) v;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            collectKsFollowPill(g.getChildAt(i), out, depth + 1, w, h);
+        }
+    }
+
+    /**
+     * v3.4.22：底部「分享给：&lt;昵称&gt;」快捷分享条幽灵隐藏（挂「底部操作栏」开关）。
+     *
+     * <p>优先藏整条父容器（头像 + 昵称 + 箭头一起），但父容器必须仍是个矮横条
+     * （≤80% 宽、≤14% 高、贴底 70% 以下）才动手；结构变了就退回只藏文本节点，
+     * 绝不把包含播放器 / 输入框的大容器整块抹掉。</p>
+     */
+    private static void hideKsShareGuide(View root) {
+        if (root == null || forceShow || !root.isAttachedToWindow()
+                || !Config.enableKsBottom) {
+            return;
+        }
+        int w = screenW(root);
+        int h = screenH(root);
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        View node = null;
+        for (String k : KS_SHARE_IDS) {
+            node = byId(root, k);
+            if (node != null) {
+                break;
+            }
+        }
+        if (node == null || node.getWidth() <= 0 || node.getHeight() <= 0) {
+            if (lastKsShareN != 0) {
+                lastKsShareN = 0;
+                XposedInit.diagForce("KS-SHARE x0");
+            }
+            return;
+        }
+        View target = node;
+        String mode = "node";
+        View parent = node.getParent() instanceof View ? (View) node.getParent() : null;
+        if (parent != null && parent.getWidth() > 0 && parent.getHeight() > 0
+                && parent.getWidth() <= w * 0.80f
+                && parent.getHeight() <= h * 0.14f
+                && !containsVideoSurface(parent, 0)) {
+            int[] pl = loc(parent);
+            if (pl != null && pl[1] + parent.getHeight() > h * 0.70f) {
+                target = parent;
+                mode = "band";
+            }
+        }
+        hideGhost(target);
+        if (lastKsShareN != 1) {
+            lastKsShareN = 1;
+            XposedInit.diagForce("KS-SHARE x1 " + mode);
         }
     }
 
