@@ -4,7 +4,7 @@
 
 OLED 像素随点亮时长累积衰减：状态栏的时钟、信号、电量，导航栏按键，短视频里固定不动的点赞、评论按钮，长期停在一处会留下擦不掉的残影。模块让它们别一直亮在同一处：能透明化就透明化，不能就周期遮盖、像素微移，把累积曝光摊开。
 
-本仓库既是 **LSPosed 平台安装入口**，也是**完整源码与文档仓库**：`antiburn-lite/` 是模块源码，`tests/` 是本地验证套件，`docs/` 是逐版本说明。开发与 issue 以主仓库 [wumisc/antiburn](https://github.com/wumisc/antiburn) 为准，两边源码同步。
+本仓库用于**发布与更新**：LSPosed 平台从这里读取 Releases 分发新版本，README 负责安装与功能说明。源码、开发与问题反馈都在主仓库 [wumisc/antiburn](https://github.com/wumisc/antiburn)。
 
 ## 反馈
 
