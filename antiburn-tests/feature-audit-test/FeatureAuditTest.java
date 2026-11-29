@@ -1817,8 +1817,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 165
-                    && "3.4.23".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 166
+                    && "3.4.24".equals(nm.group(1));
             check(ok, "T-42b 版本锚点恰为 99 / 3.2（非区间，锁死发布锚点）", "");
         }
         check(hook297raw.contains("SAFE_RESTORE") && hook297raw.contains("DRAMA_PAYWALL_HIDE"),
@@ -1893,8 +1893,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 165
-                    && "3.4.23".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 166
+                    && "3.4.24".equals(nm.group(1));
             // 与 T-42b 断言同源，是发布前的双重防回退锁，不冒充新增不变量（评审建议改标签）。
             check(ok, "T-43c P3 版本锚点与 T-42b 双重锁定（99/3.2）（发布前防回退，非新增不变量）", "");
         }
@@ -1932,8 +1932,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 165
-                    && "3.4.23".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 166
+                    && "3.4.24".equals(nm.group(1));
             check(ok, "T-44c 版本号恰为 99 / 3.2（发布锚点）", "");
         }
 
@@ -1975,8 +1975,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 165
-                    && "3.4.23".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 166
+                    && "3.4.24".equals(nm.group(1));
             check(ok, "T-45c 版本号恰为 99 / 3.2（发布锚点）", "");
         }
 
@@ -2052,8 +2052,8 @@ public class FeatureAuditTest {
             // ⑤ 版本锚点 + 辅助方法只读性
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
-            boolean ver = cm.find() && nm.find() && Integer.parseInt(cm.group(1)) == 165
-                    && "3.4.23".equals(nm.group(1));
+            boolean ver = cm.find() && nm.find() && Integer.parseInt(cm.group(1)) == 166
+                    && "3.4.24".equals(nm.group(1));
             String helper = stripComments(slice(dy304raw, "private static boolean hasChildByClass(View v, String target)",
                     "private static int scoreRight(ViewGroup g)"));
             boolean readonly = helper.contains("MAX_DEPTH") && helper.contains("catch (Throwable")
@@ -2097,8 +2097,8 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ok = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 165
-                    && "3.4.23".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 166
+                    && "3.4.24".equals(nm.group(1));
             check(ok, "T-47c 版本号恰为 99 / 3.2（v3.0.13 发布锚点）", "");
         }
 
@@ -2365,7 +2365,7 @@ public class FeatureAuditTest {
             Matcher cm = Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
             Matcher nm = Pattern.compile("versionName\\s+\"([^\"]+)\"").matcher(gradle);
             boolean ver = cm.find() && nm.find()
-                    && Integer.parseInt(cm.group(1)) == 165 && "3.4.23".equals(nm.group(1));
+                    && Integer.parseInt(cm.group(1)) == 166 && "3.4.24".equals(nm.group(1));
             check(ver, "T-48-VER 版本锚点 99/3.2（T-42b~T-47c 六处已同步）", "");
         }
 
@@ -3137,7 +3137,7 @@ public class FeatureAuditTest {
             int fixed45 = count(act310, "(?m)^[ \\t]*val[ \\t]+navMicroSec[ \\t]*=[ \\t]*45[ \\t]*$");
             int boundSaveable = count(act310,
                     "navMicroSec[^\\n]*rememberSaveable|rememberSaveable[^\\n]*navMicroSec");
-                                    check("bc74d74136887357e9e6072f033a1bb442e97a98ea57d20b284616e94b2efe9a".equals(dyNormHash)
+                                    check("fa346bb6bf2e22f2bf390c6a880a0adaad88870e25662a72863b54d9415bd6b6".equals(dyNormHash)
                             && fetchLines == 11
                             && "e9395fb642fcb791b8af95ce676fb109cd7c16196ac7ff8d9242def575ba39a7".equals(fetchHash)
                             && t60 == 1 && t2 == 1 && t20 == 1 && t90 == 1
@@ -3326,7 +3326,7 @@ public class FeatureAuditTest {
                     // v3.0.35：AOSP/Pixel 薄命中补遮，基线重锁
                     // v3.2.9：f4 关键节点否决（aw getWidth / isKeyStaticIcon / f4key）+ 歌词父链反查，基线重锁
                     {"Controller.java", "c5d17fad900a9cbe909cd78b200a5f54cc33b5358048436d743a9da31d8b9ae8"},
-                    {"Config.java", "b1b4de75a7af897ff14680f11592fce082ab4d13bfe519e79b55725e7d4d02c1"},
+                    {"Config.java", "fe148050596cca3a1220356c97512a2144de75abd45c474efc8b804cd40d5e9b"},
                     // v3.0.16 授权改动：enable_app_overlay 默认值 0→1（仅无障碍引擎生效）
                     // v3.2.13 授权改动：exportLogs 补本进程直读镜像去重兜底（su 私有目录读取被拦）
                     // v3.2.14 授权改动：autoSyncLog 常驻静默补录 + 补录改先直写后 su，基线重锁
@@ -3495,7 +3495,7 @@ public class FeatureAuditTest {
 
             // G8 · 越界哈希零改（G8a 冻结 8 文件）+ 授权/无障碍文件基线（实测值，待主理人复核锁定）
             String[][] p1Frozen = {
-                    {"Config.java",      "b1b4de75a7af897ff14680f11592fce082ab4d13bfe519e79b55725e7d4d02c1"},
+                    {"Config.java",      "fe148050596cca3a1220356c97512a2144de75abd45c474efc8b804cd40d5e9b"},
                     // v3.0.16 授权改动：enable_app_overlay 默认 1（仅无障碍引擎生效）
                     // v3.2.13 授权改动：exportLogs 补本进程直读镜像去重兜底（su 私有目录读取被拦）
                     // v3.2.14 授权改动：autoSyncLog 常驻静默补录 + 补录改先直写后 su，基线重锁
@@ -3607,8 +3607,8 @@ public class FeatureAuditTest {
             java.util.regex.Matcher nm313 = java.util.regex.Pattern
                     .compile("versionName\\s+\"([^\"]+)\"").matcher(gradle313);
             boolean ver313 = cm313.find() && nm313.find()
-                    && Integer.parseInt(cm313.group(1)) == 165
-                    && "3.4.23".equals(nm313.group(1));
+                    && Integer.parseInt(cm313.group(1)) == 166
+                    && "3.4.24".equals(nm313.group(1));
             check(ver313, "T-55-A5 版本锚点 99 / 3.2", "");
 
             // A6 · 变异实证：把 INFO 类目改坏，A1 守卫必须失效（证明断言非空转）
@@ -5222,7 +5222,7 @@ public class FeatureAuditTest {
         System.out.println("== T-102 红果选集条与保护词 ==");
         {
             String dy = read(dir.resolve("DouyinHook.java"));
-            check(dy.contains("DRAMA_EPISODE_PREFIX = \"选集\""),
+            check(dy.contains("DRAMA_EPISODE_PREFIXES = {\"选集\""),
                     "T-102-A1 选集条锚点常量在（以「选集」开头）", "");
             check(dy.contains("isDramaEpisodeBar(g)") && dy.contains("startsWithEpisode(g, 0)")
                             && dy.contains("loc[1] < h * 0.70f")
@@ -5456,12 +5456,51 @@ public class FeatureAuditTest {
                             && dy3.contains("(SystemClock.elapsedRealtime() % period) < hideMs")
                             && dy3.contains("Math.max(1, Config.showSec) * 1000L"),
                     "T-111-A6 相位判定与 tick 同口径（单调时钟取模，hideSec/showSec 同一对配置）", "");
-            check(dy3.contains("boolean hideNow = on && phaseWantsHide();")
+            check(dy3.contains("boolean hideNow = on && (hidden || phaseWantsHide());")
                             && dy3.contains("if (!hideNow) {")
                             && count(dy3, "if \\(!hideNow\\) \\{") == 1,
                     "T-111-A7 定向施加加相位闸：显示相位整表恢复，不再被布局事件压回去", "");
             check(!dy3.contains("if (!on) {\n                showDeep(v);"),
                     "T-111-A8 旧「只看开关」分支已被相位闸替换，不存在绕过路径", "");
+        }
+
+        // ---------- T-112 v3.4.24 抖音静音 / 红果信息区 / 上传失败提示 ----------
+        System.out.println("== T-112 抖音静音 · 红果信息区 · 上传提示 ==");
+        {
+            String dy4 = read(dir.resolve("DouyinHook.java"));
+            String cfg4 = read(dir.resolve("Config.java"));
+            String act4 = read(dir.resolve("MainActivity.kt"));
+            String slot4 = read(dir.resolve("VideoSlots.kt"));
+            check(cfg4.contains("enableDyMute = false") && cfg4.contains("case \"enable_dy_mute\"")
+                            && cfg4.contains("enableDyMute = dym;") && cfg4.contains("\" v308=\" + bits(enableDyMute)"),
+                    "T-112-A1 Config 新增抖音静音开关（默认关、键、回写、日志位串）", "");
+            check(count(act4, "enable_dy_mute") == 3 && act4.contains("enableDyMute = Bool(52)")
+                            && act4.contains("val enableDyMute: Boolean = false"),
+                    "T-112-A2 MainActivity 索引 52 + 键三处 + state 字段全链路", "");
+            check(slot4.contains("RegionSlot(\"douyin.mute\"") && slot4.contains("it.enableDyMute"),
+                    "T-112-A3 视频页多出「静音喇叭」一个独立槽位", "");
+            check(dy4.contains("private static void hideDyMute(View root)")
+                            && dy4.contains("private static void collectDyMute(")
+                            && dy4.contains("hideDyMute(lastRoot);"),
+                    "T-112-A4 抖音静音规则存在并挂在视频页分支", "");
+            check(dy4.contains("Math.abs(vw - vh) <= w * 0.035f")
+                            && dy4.contains("l[0] + vw / 2f > w * 0.72f")
+                            && dy4.contains("l[1] + vh / 2f > h * 0.60f"),
+                    "T-112-A5 静音只认右下近正方小图标（圆形 + 右缘 + 下缘）", "");
+            check(dy4.contains("\"观看完整短剧\"") && dy4.contains("DRAMA_EPISODE_PREFIXES = {\"选集\"")
+                            && dy4.contains("if (!t.contains(\"集\")) {"),
+                    "T-112-A6 红果底条文案扩到「观看完整短剧」，且必须带「集」字", "");
+            check(dy4.contains("private static boolean isDramaEpisodeTitle(CharSequence cs)")
+                            && dy4.contains("第[0-9一二三四五六七八九十百]{1,4}集")
+                            && dy4.contains("private static boolean dramaTitleGeoOk(View v)"),
+                    "T-112-A7 剧集信息区按「第 N 集」锚收集 + 位置限域", "");
+            check(dy4.contains("boolean hideNow = on && (hidden || phaseWantsHide());"),
+                    "T-112-A8 相位闸补 tick 的 hidden 兜底（isScreenOn 读不到也能压下去）", "");
+            check(act4.contains("if (!msg.startsWith(\"上传失败\")) {")
+                            && act4.contains("Hints.show(context, msg)"),
+                    "T-112-A9 上传失败不再弹浮层（避免压住公益卡片），只留顶部状态行", "");
+            check(act4.contains("酷安@QAQIQAQ") && act4.contains("反馈与真机截图"),
+                    "T-112-A10 感谢名单新增 酷安@QAQIQAQ", "");
         }
 
         System.out.println();

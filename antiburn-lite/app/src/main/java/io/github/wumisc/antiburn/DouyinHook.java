@@ -188,11 +188,18 @@ public final class DouyinHook {
     // v3.0.11 P0a：全屏浏览入口是可点击功能控件，不作提示隐藏；由 isClickableControl 兜底。
     private static final String[] KS_FEED_KEYS = {"含AI生成内容", "内容由AI生成"};
     private static final String[] DRAMA_KEYS = {"弹幕", "静音", "全屏观看", "系列剧", "已上线",
-            "人在追", "权力斗争", "打脸反派", "作者声明", "内容由AI生成", "观看完整漫剧"};
+            "人在追", "权力斗争", "打脸反派", "作者声明", "内容由AI生成", "观看完整漫剧",
+            // v3.4.24：真机新版底条文案是「观看完整短剧 · 全 85 集」，旧清单只认漫剧，导致整条收不到
+            "观看完整短剧", "观看完整剧"};
     /** 红果底部导航三锚 AND（宪法 §3 唯一例外，已在 changes/ 留批准记录）。 */
     private static final String[] DRAMA_NAV_KEYS = {"首页", "剧场", "我的"};
-    /** v3.4.16：红果播放页底部「选集 · 已完结 · 全 101 集」条，文本以「选集」开头。 */
-    private static final String DRAMA_EPISODE_PREFIX = "选集";
+    /**
+     * v3.4.16：红果播放页底部「选集 · 已完结 · 全 101 集」条，文本以「选集」开头。
+     *
+     * <p>v3.4.24：新版把这条换成「观看完整短剧 · 全 85 集」，把三个前缀一起认；
+     * 仍要求文本里带「集」字（由 {@link #startsWithEpisode} 保证），避免把「观看完整版」类按钮吞掉。</p>
+     */
+    private static final String[] DRAMA_EPISODE_PREFIXES = {"选集", "观看完整短剧", "观看完整漫剧", "观看完整剧"};
     /**
      * v3.4.16：红果的「保护词」—— 任何子树只要含其中一个字，一律不许隐藏。
      *
@@ -2818,6 +2825,8 @@ public final class DouyinHook {
             // v3.4.20：抖音顶部频道标签行（推荐 / 关注 / 精选 / 同城）单独补遮
             if (isVideoApp && !isDrama) {
                 hideDyTopTabs(lastRoot);
+                // v3.4.24：右下角静音喇叭，独立开关，只藏图标不挡点击
+                hideDyMute(lastRoot);
             }
         } else if (topBar != null) {
             showDeep(topBar);
@@ -4231,6 +4240,8 @@ public final class DouyinHook {
     /** v3.4.22：头像关注光圈 / 分享给条的命中数去抖。 */
     private static int lastKsFollowN = 0;
     private static int lastKsShareN = 0;
+    /** v3.4.24：抖音静音喇叭命中数去抖。 */
+    private static int lastDyMuteN = 0;
     private static int lastDramaRecoN = -1;
 
     /** 快手互动按钮的朗读/显示文案（精确短文本才认，避免命中视频文案）。 */
@@ -4375,6 +4386,65 @@ public final class DouyinHook {
         if (hits.size() != lastKsIdN) {
             lastKsIdN = hits.size();
             Log.i(TAG, "KS-ID x" + hits.size());
+        }
+    }
+
+    /**
+     * v3.4.24：抖音右下角「静音 / 取消静音」喇叭幽灵隐藏（独立开关 {@link Config#enableDyMute}）。
+     *
+     * <p>它没有可依赖的 resource-id（多版本换名），也没有文字，只能按形状认：
+     * 圆形（宽高差 ≤ 3.5% 屏宽）、6%~14% 屏宽、中心落在屏幕右下（x &gt; 72%、y &gt; 60%），
+     * 且自身不含视频表面。抖音的静音键是纯图形按钮，藏掉像素不挡点击 —— 走 hideGhost，
+     * 想调音量照样点得到。最多收 2 枚（竖屏只有一个，横屏可能左右各一）。</p>
+     */
+    private static void hideDyMute(View root) {
+        if (root == null || forceShow || !root.isAttachedToWindow()
+                || !Config.enableDyMute) {
+            return;
+        }
+        int w = screenW(root);
+        int h = screenH(root);
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        List<View> hits = new ArrayList<>();
+        collectDyMute(root, hits, 0, w, h);
+        for (View v : hits) {
+            hideGhost(v);
+        }
+        if (hits.size() != lastDyMuteN) {
+            lastDyMuteN = hits.size();
+            XposedInit.diagForce("DY-MUTE x" + hits.size());
+        }
+    }
+
+    private static void collectDyMute(View v, List<View> out, int depth, int w, int h) {
+        if (v == null || depth > MAX_DEPTH || out.size() >= 2) {
+            return;
+        }
+        if (isOwnOverlay(v) || v.getVisibility() == View.GONE) {
+            return;
+        }
+        if (!(v instanceof ViewGroup) && !(v instanceof TextView)) {
+            int vw = v.getWidth();
+            int vh = v.getHeight();
+            if (vw >= w * 0.05f && vw <= w * 0.14f
+                    && vh >= h * 0.05f && vh <= h * 0.14f
+                    && Math.abs(vw - vh) <= w * 0.035f      // 近正方，排除细长条与胶囊
+                    && !containsVideoSurface(v, 0)) {
+                int[] l = loc(v);
+                if (l != null && l[0] + vw / 2f > w * 0.72f
+                        && l[1] + vh / 2f > h * 0.60f) {
+                    out.add(v);
+                    return;
+                }
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                collectDyMute(g.getChildAt(i), out, depth + 1, w, h);
+            }
         }
     }
 
@@ -6004,6 +6074,42 @@ public final class DouyinHook {
     }
 
     /** v3.4.16：播放页底部「选集 · 已完结 · 全 101 集」条 —— 通栏 ≥60% 宽、矮 ≤14% 高、贴底 ≥70% 高。 */
+    /**
+     * v3.4.24：剧集信息区的「第 N 集」锚。
+     *
+     * <p>只认「第 + 数字/汉字 + 集」开头、整串不超过 24 字；纯数字计数（如「8」）与
+     * 弹幕行都不满足。位置再卡一道：屏幕中下部（y 30%~90%）、宽度 &lt; 85% 屏宽，
+     * 避免把评论区里带「第N集」的留言一起收进来（评论区在下方仍可能命中，所以还要
+     * 靠 targetLeafUp 的容器大小与 {@code containsDynamicUi} 双重否决）。</p>
+     */
+    private static boolean isDramaEpisodeTitle(CharSequence cs) {
+        String s2 = normText(cs);
+        if (s2.isEmpty() || s2.length() > 24) {
+            return false;
+        }
+        if (!DRAMA_EPISODE_TITLE.matcher(s2).find()) {
+            return false;
+        }
+        return true;
+    }
+
+    /** v3.4.24：剧集标题的位置约束：屏幕中下部、不满把宽，避开评论区留言。 */
+    private static boolean dramaTitleGeoOk(View v) {
+        int w = screenW(v);
+        int h = screenH(v);
+        if (w <= 0 || h <= 0) {
+            return false;
+        }
+        int[] l = loc(v);
+        if (l == null || l[1] < h * 0.30f || l[1] > h * 0.88f) {
+            return false;
+        }
+        return v.getWidth() > 0 && v.getWidth() < w * 0.85f;
+    }
+
+    private static final java.util.regex.Pattern DRAMA_EPISODE_TITLE =
+            java.util.regex.Pattern.compile("^第[0-9一二三四五六七八九十百]{1,4}集");
+
     private static boolean isDramaEpisodeBar(ViewGroup g) {
         if (g == null) {
             return false;
@@ -6030,7 +6136,15 @@ public final class DouyinHook {
         }
         if (v instanceof TextView) {
             String t = normText(((TextView) v).getText());
-            return t.startsWith(DRAMA_EPISODE_PREFIX);
+            if (!t.contains("集")) {
+                return false;
+            }
+            for (String p : DRAMA_EPISODE_PREFIXES) {
+                if (t.startsWith(p)) {
+                    return true;
+                }
+            }
+            return false;
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
@@ -6098,7 +6212,9 @@ public final class DouyinHook {
     private static void applyTargetedList(int slot, List<View> list) {
         boolean on = targetedGate(slot);
         // v3.4.23：显示相位一律恢复，绝不因布局事件把刚点亮的目标再压回去。
-        boolean hideNow = on && phaseWantsHide();
+        // v3.4.23/24：相位取模 + tick 的 hidden 标志双保险 —— 万一某进程 isScreenOn
+        // 读不到，隐藏相位里 hidden=true 仍能把四表压下去，不会出现「开关勾了没反应」。
+        boolean hideNow = on && (hidden || phaseWantsHide());
         for (View v : list) {
             if (!hideNow) {
                 showDeep(v);
@@ -6393,7 +6509,10 @@ public final class DouyinHook {
         }
         if (v instanceof TextView) {
             CharSequence t = ((TextView) v).getText();
-            if (targetTextHit(v, DRAMA_KEYS) && !isCountLike(t)) {
+            // v3.4.24：新版剧集信息以「第 12 集 | 标题」开头，旧清单没有这个锚，
+            // 整块信息区（标题 / 标签 / 展开）一直没进候选 —— 用户说的「信息区失效」就是它。
+            boolean titleHit = isDramaEpisodeTitle(t) && dramaTitleGeoOk(v);
+            if ((targetTextHit(v, DRAMA_KEYS) && !isCountLike(t)) || titleHit) {
                 // v3.0.11 P0b：用户主页/作品列表上下文跳过（红果剧集页通常返回 false）
                 if (isProfileListContext(v)) {
                     return;

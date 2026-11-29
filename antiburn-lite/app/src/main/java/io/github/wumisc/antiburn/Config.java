@@ -76,6 +76,8 @@ public final class Config {
     public static volatile boolean enableKsFeedHits = false;
     /** v3.0.7 P4：红果剧集页信息区 + 底部导航定向隐藏开关（默认关，纯加性）。 */
     public static volatile boolean enableDramaInfoHits = false;
+    /** v3.4.24：抖音右下角静音喇叭独立开关（视频页常见的常驻圆形图标，纯图形无文字）。 */
+    public static volatile boolean enableDyMute = false;
     public static volatile boolean enablePoem = false;
     public static volatile boolean enableBall = false;
     public static volatile String customPoems = "";
@@ -657,6 +659,7 @@ public final class Config {
                 + " v306=" + bits(enableBottomCaption, enableRightActions, enableRedDot)
                 + " v307=" + bits(enableKsLiveHits, enableDyLiveHits,
                         enableKsFeedHits, enableDramaInfoHits)
+                + " v308=" + bits(enableDyMute)
                 + " ver=" + BuildConfig.VERSION_NAME + staleTag());
     }
 
@@ -797,6 +800,7 @@ public final class Config {
         // v3.0.7：四开关键缺键沿用旧值（默认 false），与 v3.0.6 同款快照规则
         boolean ksl = enableKsLiveHits, dyl = enableDyLiveHits;
         boolean ksf = enableKsFeedHits, dri = enableDramaInfoHits;
+        boolean dym = enableDyMute;
         boolean live = enableLive, poem = enablePoem, ball = enableBall;
         boolean ic = enableIcon, lg = enableLog;
         boolean ao = enableAppOverlay;
@@ -883,6 +887,7 @@ public final class Config {
                 case "enable_dy_live_hits":   dyl = "1".equals(v); break;
                 case "enable_ks_feed_hits":   ksf = "1".equals(v); break;
                 case "enable_drama_info_hits": dri = "1".equals(v); break;
+                case "enable_dy_mute":        dym = "1".equals(v); break;
                 // v2.7.1 旧键迁移：新独立键存在时一律优先，与键在文件中的先后顺序无关。
                 // 旧键先于新键出现时由后面的新键覆盖；旧键后出现时在这里跳过。
                 case "enable_video_right":
@@ -1003,6 +1008,7 @@ public final class Config {
         enableDyLiveHits = dyl;
         enableKsFeedHits = ksf;
         enableDramaInfoHits = dri;
+        enableDyMute = dym;
         enableLive = live;
         enablePoem = poem;
         enableBall = ball;

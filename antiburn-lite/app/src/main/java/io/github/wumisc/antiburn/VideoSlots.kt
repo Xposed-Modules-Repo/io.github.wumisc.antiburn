@@ -37,7 +37,7 @@ internal object VideoSlots {
     const val HINT_TEXT = "文案引导"
     const val INFO_BLOCK = "信息区与底部导航"
 
-    /** 抖音：9 项，全部是已验证能力。 */
+    /** 抖音：10 项，全部是已验证能力。 */
     val DOUYIN: List<RegionSlot> = listOf(
         RegionSlot("douyin.topBar", TOP_BAR, "直播/团购/关注/商城",
             { it.enableDouyinTop }, { s, v -> s.copy(enableDouyinTop = v) }),
@@ -53,6 +53,9 @@ internal object VideoSlots {
             { it.enableLive }, { s, v -> s.copy(enableLive = v) }),
         RegionSlot("douyin.livePick", LIVE_PICK, "直播间内只藏圈选静态元素",
             { it.enableDyLiveHits }, { s, v -> s.copy(enableDyLiveHits = v) }),
+        // v3.4.24：左下 / 右下圆形静音喇叭，纯图形无文字，只能按几何 + 形状认
+        RegionSlot("douyin.mute", HINT_TEXT, "右下角静音喇叭，只藏图标不挡点击",
+            { it.enableDyMute }, { s, v -> s.copy(enableDyMute = v) }),
     )
 
     /** 红果：6 项。没有标题栏/红点的样本，不做灰度假开关。 */

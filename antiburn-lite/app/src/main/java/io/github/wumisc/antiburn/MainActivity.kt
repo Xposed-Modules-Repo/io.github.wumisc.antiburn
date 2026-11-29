@@ -259,6 +259,8 @@ data class AbState(
     val enableDyLiveHits: Boolean = false,
     val enableKsFeedHits: Boolean = false,
     val enableDramaInfoHits: Boolean = false,
+    /** v3.4.24：抖音右下角静音喇叭，纯图形无文字，单独一个开关。 */
+    val enableDyMute: Boolean = false,
     val hideSec: Int = 30,
     val showSec: Int = 10,
     val customPoems: String = "",
@@ -326,6 +328,8 @@ private val AbStateSaver = listSaver(
             s.enableA11yYieldNotify, s.enableIslandLink,
             // v3.2.8：索引 51，系统级歌词联动
             s.enableLyricLink,
+            // v3.4.24：索引 52，抖音静音喇叭
+            s.enableDyMute,
         )
     },
     restore = { l: List<Any> ->
@@ -403,6 +407,8 @@ private val AbStateSaver = listSaver(
                 enableA11yYieldNotify = Bool(49, true),
                 enableIslandLink = Bool(50, true),
                 enableLyricLink = Bool(51, true),
+                // v3.4.24：索引 52
+                enableDyMute = Bool(52),
             )
         }
     },
@@ -508,6 +514,8 @@ object AbConf {
             enableDyLiveHits = b(map["enable_dy_live_hits"]),
             enableKsFeedHits = b(map["enable_ks_feed_hits"]),
             enableDramaInfoHits = b(map["enable_drama_info_hits"]),
+            // v3.4.24：缺键默认 false，老配置升级后行为不变
+            enableDyMute = b(map["enable_dy_mute"]),
             hideSec = i(map["hide_duration"], 30),
             showSec = i(map["show_duration"], 10),
             customPoems = "",
@@ -597,6 +605,8 @@ object AbConf {
         lines["enable_dy_live_hits"] = if (s.enableDyLiveHits) "1" else "0"
         lines["enable_ks_feed_hits"] = if (s.enableKsFeedHits) "1" else "0"
         lines["enable_drama_info_hits"] = if (s.enableDramaInfoHits) "1" else "0"
+        // v3.4.24：抖音静音喇叭
+        lines["enable_dy_mute"] = if (s.enableDyMute) "1" else "0"
         lines["hide_duration"] = s.hideSec.coerceIn(5, 3600).toString()
         lines["show_duration"] = s.showSec.coerceIn(1, 3600).toString()
         // 多行文本必须编码成单行，否则后面的 key 会被挤成非法行、配置解析错乱
@@ -684,6 +694,7 @@ object AbConf {
         putB("enable_dy_live_hits", old.enableDyLiveHits, new.enableDyLiveHits)
         putB("enable_ks_feed_hits", old.enableKsFeedHits, new.enableKsFeedHits)
         putB("enable_drama_info_hits", old.enableDramaInfoHits, new.enableDramaInfoHits)
+        putB("enable_dy_mute", old.enableDyMute, new.enableDyMute)
         if (old.hideSec != new.hideSec) m["hide_duration"] = new.hideSec.coerceIn(5, 3600).toString()
         if (old.showSec != new.showSec) m["show_duration"] = new.showSec.coerceIn(1, 3600).toString()
         if (old.customPoems != new.customPoems) {
@@ -1157,7 +1168,11 @@ private fun BurnInProtectApp() {
         scope.launch {
             val msg = withContext(Dispatchers.IO) { LogUploader.uploadBlocking(context) }
             status = msg
-            Hints.show(context, msg)
+            // v3.4.24：失败信息已经写在首页顶部状态行里，再弹一个浮层只会压在公益卡片上
+            //（用户截图：浮层正好盖住走失儿童条目）。只有成功/需要引导的提示才弹。
+            if (!msg.startsWith("上传失败")) {
+                Hints.show(context, msg)
+            }
         }
     }
 
@@ -3560,6 +3575,8 @@ private val THANKS = listOf(
     Thanks("酷安@人间极品米其林", "米", "支持与反馈"),
     // v3.2.25 新增：资金支持
     Thanks("酷安@不羁", "羁", "资金支持"),
+    // v3.4.24 新增：反馈「抖音静音喇叭」「红果信息区」，并提供真机截图
+    Thanks("酷安@QAQIQAQ", "Q", "反馈与真机截图"),
 )
 
 /** 项目仓库地址（GitHub）——关于页「项目地址」点击跳转。 */
