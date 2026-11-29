@@ -408,8 +408,9 @@ public final class DouyinHook {
     /**
      * v3.4.25：球的引导气泡。
      *
-     * <p>用户反馈「不知道有这个功能」——球默认开在屏幕边缘，但 44dp 的灰圆点没有任何提示，
-     * 大多数人以为那是 App 自己的东西。所以第一次出现时贴一句说明，点一下/6 秒后消失。</p>
+     * <p>用户反馈有两层：一是「不知道有这个功能」——44dp 的灰圆点没有任何提示，大多数人
+     * 以为那是 App 自己的东西；二是「不知道怎么让它消失」——球挡视线时只会硬点，不知道
+     * 能收起。所以第一次出现时贴一句同时讲清两件事：点一下做什么、怎么让它走。</p>
      */
     private static volatile View ballBubble;
     /** 本进程是否已经提示过（抖音进程常驻，一天一次就够，不落盘）。 */
@@ -5300,6 +5301,11 @@ public final class DouyinHook {
                                     ballLeft = -1;
                                     ballTop = -1;
                                     v.setVisibility(View.GONE);
+                                    // 收起也要给回音：不然用户以为球被拖丢了
+                                    if (currentDecor instanceof ViewGroup) {
+                                        showBallBubble(currentDecor, v, size,
+                                                "已收起 · 下次打开这个 App 自动回来", 2600);
+                                    }
                                     XposedInit.diag("BALL docked 已收起：下次打开恢复");
                                 }
                             }
@@ -5325,7 +5331,7 @@ public final class DouyinHook {
             // v3.4.25：第一次出现时贴一句引导，用户才知道这颗球是干什么的
             if (!ballIntroShown) {
                 ballIntroShown = true;
-                showBallBubble(decor, ball, size, "固定按钮已被隐藏 · 点我全部显示", 6000);
+                showBallBubble(decor, ball, size, "点我全部显示 · 拖到屏幕最下方可收起", 7000);
             }
             Log.i(TAG, "floating ball on decor forceShow=" + forceShow);
         } catch (Throwable t) {

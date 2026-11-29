@@ -3178,7 +3178,7 @@ private fun GeneralFeaturePage(
         }
     }
     // v3.4.25：默认开。按钮藏没藏，用户没有别的途径能知道 —— 球就是那扇门。
-    OptionRow("悬浮球 · 引导", "视频 App 里的小圆球：点它全部显示被藏起的按钮，长按打开设置",
+    OptionRow("悬浮球 · 引导", "点它全部显示被藏起的按钮；拖到屏幕最下方松手可收起（下次打开自动回来）；长按打开设置",
         checked = state.enableBall, dark = dark,
         onCheckedChange = { on -> onStateChange { s -> s.copy(enableBall = on) } })
     // v3.0.16：无障碍模式的应用内遮盖开关。仅 overlay 引擎生效，LSPosed 引擎不铺黑。
